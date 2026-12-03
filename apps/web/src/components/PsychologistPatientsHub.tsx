@@ -1067,7 +1067,7 @@ export function PsychologistPatientsHub({
           </div>
 
           <div className="mt-5 flex flex-wrap items-center gap-3">
-            <div className="relative min-w-[240px] flex-1">
+            <div className="relative w-full min-w-0 sm:min-w-[240px] sm:flex-1">
               <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#9aaba5]" />
               <input
                 type="text"
@@ -1085,7 +1085,7 @@ export function PsychologistPatientsHub({
               aria-label="Ordenar pacientes"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-              className="psi-input min-h-[40px] px-3 text-xs"
+              className="psi-input min-h-[40px] w-full px-3 text-xs sm:w-auto"
             >
               <option value="NEXT_SESSION">Ordenar: Próxima sessão</option>
               <option value="PENDING">Ordenar: Pendências primeiro</option>

@@ -11,6 +11,7 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -55,6 +56,8 @@ export function ExploreScreen({
   onBooked: () => void;
   onStartChat: () => void;
 }) {
+  const { width: screenWidth } = useWindowDimensions();
+  const compareColWidth = Math.min(Math.round(screenWidth * 0.78), 310);
   const [items, setItems] = useState<PsychologistSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [favorites, setFavorites] = useState<string[]>([]);
@@ -912,7 +915,7 @@ export function ExploreScreen({
           </View>
           <ScrollView horizontal contentContainerStyle={{ padding: 16, gap: 12 }}>
             {comparedItems.map((psi) => (
-              <View key={psi.id} style={[styles.compareCol, CARD_SHADOW]}>
+              <View key={psi.id} style={[styles.compareCol, { width: compareColWidth }, CARD_SHADOW]}>
                 <Text style={styles.psiName}>{psi.name}</Text>
                 <Text style={styles.psiMeta}>CRP {psi.crpNumber}</Text>
                 <View style={styles.compareRow}>
@@ -1195,7 +1198,6 @@ const styles = StyleSheet.create({
   },
   compareSmallBtnText: { fontSize: 11, fontWeight: '700', color: COLORS.muted },
   compareCol: {
-    width: 265,
     backgroundColor: COLORS.white,
     borderRadius: 16,
     borderWidth: 1,

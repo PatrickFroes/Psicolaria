@@ -700,7 +700,12 @@ function AppRoot() {
                   </View>
                 )}
               </View>
-              <Text style={[styles.tabLabel, active && styles.tabLabelActive]} numberOfLines={1}>
+              <Text
+                style={[styles.tabLabel, active && styles.tabLabelActive]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.82}
+              >
                 {item.shortLabel}
               </Text>
             </TouchableOpacity>

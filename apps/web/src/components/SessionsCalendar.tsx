@@ -103,17 +103,17 @@ export function SessionsCalendar({
   }
 
   return (
-    <div className="psi-card p-5">
-      <div className="mb-4 flex items-center justify-between">
-        <div>
-          <h2 className="font-editorial text-xl font-bold text-[#1a2420]">
+    <div className="psi-card p-3.5 sm:p-5">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h2 className="font-editorial text-lg font-bold text-[#1a2420] sm:text-xl">
             {MONTH_NAMES[viewMonth]} {viewYear}
           </h2>
           <p className="text-[11px] text-[#6b7b75]">
             Clique em um dia para visualizar as sessões e horários
           </p>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1.5">
           <button
             type="button"
             onClick={() => {
@@ -153,10 +153,15 @@ export function SessionsCalendar({
         ))}
       </div>
 
-      <div className="grid grid-cols-7 gap-1.5">
+      <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
         {cells.map((cell) => {
           if (!cell.date) {
-            return <div key={cell.key} className="min-h-[78px] rounded-[10px] bg-[#faf8f5]/40" />;
+            return (
+              <div
+                key={cell.key}
+                className="min-h-[50px] rounded-[8px] bg-[#faf8f5]/40 sm:min-h-[78px] sm:rounded-[10px]"
+              />
+            );
           }
 
           const daySessions = sessionsByDay.get(cell.key) || [];
@@ -170,7 +175,7 @@ export function SessionsCalendar({
               key={cell.key}
               type="button"
               onClick={() => onSelectDateKey(cell.key)}
-              className={`flex min-h-[78px] flex-col items-start justify-start rounded-[10px] border p-2 text-left transition ${
+              className={`flex min-h-[50px] min-w-0 flex-col items-center justify-start rounded-[8px] border p-1 text-left transition sm:min-h-[78px] sm:items-start sm:rounded-[10px] sm:p-2 ${
                 isSelected
                   ? 'border-[#2d4a3e] bg-[#e8eeea]/85 shadow-xs'
                   : isWorkingDay
@@ -178,7 +183,7 @@ export function SessionsCalendar({
                     : 'border-[#eeebe6]/60 bg-[#f5f3ef]/70 text-[#9aaba5]'
               }`}
             >
-              <div className="flex w-full items-center justify-between">
+              <div className="flex w-full items-center justify-center sm:justify-between">
                 <span
                   className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${
                     isToday
@@ -191,13 +196,36 @@ export function SessionsCalendar({
                   {cell.date.getDate()}
                 </span>
                 {daySessions.length > 0 && (
-                  <span className="rounded-full bg-[#2d4a3e] px-1.5 py-0.5 text-[9px] font-bold text-white">
+                  <span className="hidden rounded-full bg-[#2d4a3e] px-1.5 py-0.5 text-[9px] font-bold text-white sm:inline-block">
                     {daySessions.length}
                   </span>
                 )}
               </div>
 
-              <div className="mt-1.5 w-full space-y-1">
+              {/* Indicadores compactos em pontos no mobile (< sm) */}
+              {daySessions.length > 0 && (
+                <div className="mt-1 flex items-center justify-center gap-0.5 sm:hidden">
+                  {daySessions.slice(0, 3).map((s) => {
+                    const cancelled = s.status.startsWith('CANCELLED');
+                    const completed = s.status === 'COMPLETED';
+                    return (
+                      <span
+                        key={s.id}
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          cancelled
+                            ? 'bg-[#c0392b]'
+                            : completed
+                              ? 'bg-[#9aaba5]'
+                              : 'bg-[#2d4a3e]'
+                        }`}
+                      />
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Etiquetas completas no desktop/tablet (sm+) */}
+              <div className="mt-1.5 hidden w-full space-y-1 sm:block">
                 {daySessions.slice(0, 2).map((s) => {
                   const time = new Date(s.startsAt).toLocaleTimeString('pt-BR', {
                     hour: '2-digit',

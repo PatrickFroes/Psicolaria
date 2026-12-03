@@ -269,7 +269,8 @@ const styles = StyleSheet.create({
   scroll: { padding: 16, paddingBottom: 36, gap: 12 },
   kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   kpiCard: {
-    width: '48%',
+    flexBasis: '46%',
+    flexGrow: 1,
     backgroundColor: COLORS.white,
     borderRadius: 16,
     borderWidth: 1,

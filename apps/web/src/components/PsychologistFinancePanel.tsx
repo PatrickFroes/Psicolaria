@@ -278,7 +278,7 @@ export function PsychologistFinancePanel({
           </div>
 
           {patients.length > 1 && (
-            <div className="relative min-w-[220px]">
+            <div className="relative w-full min-w-0 sm:w-auto sm:min-w-[220px]">
               <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#9aaba5]" />
               <input
                 type="text"

@@ -95,7 +95,7 @@ export function AppShell({
   }
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-[#f5f3ef] lg:grid lg:h-screen lg:grid-cols-[260px_1fr] lg:overflow-hidden">
+    <div className="min-h-screen overflow-x-clip bg-[#f5f3ef] lg:grid lg:h-screen lg:grid-cols-[260px_1fr] lg:overflow-hidden">
       {/* DESKTOP SIDEBAR ESQUERDA (#f4f1ea) — 100% preservada em lg+ */}
       <aside className="hidden lg:flex lg:h-screen lg:flex-col lg:gap-5 lg:overflow-y-auto lg:border-r lg:border-[#e3e0da] lg:bg-[#f4f1ea] lg:px-4 lg:py-5">
         <div className="flex items-center justify-between gap-2 border-b border-[#eeebe6] pb-3">
@@ -242,7 +242,7 @@ export function AppShell({
           {topAction && <div className="flex flex-wrap items-center gap-2">{topAction}</div>}
         </header>
 
-        <main className="flex-1 px-4 pt-4 pb-24 sm:px-6 lg:px-10 lg:py-7">{children}</main>
+        <main className="min-w-0 max-w-full flex-1 px-3 pt-4 pb-24 sm:px-6 lg:px-10 lg:py-7">{children}</main>
       </div>
 
       {/* BOTTOM TAB BAR FIXA NO MOBILE (< lg) — 5 abas principais diárias */}

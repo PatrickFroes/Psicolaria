@@ -2349,7 +2349,7 @@ export function PsychologistDashboard({
                     key={row.dayOfWeek}
                     className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:justify-between"
                   >
-                    <label className="flex min-w-[160px] cursor-pointer items-center gap-3 pt-1.5 text-sm font-semibold text-[#1a2420]">
+                    <label className="flex min-w-0 cursor-pointer items-center gap-3 pt-1.5 text-sm font-semibold text-[#1a2420] sm:min-w-[160px]">
                       <input
                         type="checkbox"
                         checked={row.enabled}

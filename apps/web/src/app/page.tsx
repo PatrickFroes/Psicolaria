@@ -357,21 +357,21 @@ export default function HomePage() {
             />
 
             {/* Floating Top Card: Compatibilidade */}
-            <div className="absolute right-6 top-7 flex w-[205px] items-center justify-between rounded-[10px] border border-[#e4e0da] bg-white/95 px-5 py-5 shadow-[0_4px_16px_rgba(26,36,32,0.08)]">
+            <div className="absolute right-4 top-5 flex w-[min(205px,76%)] items-center justify-between rounded-[10px] border border-[#e4e0da] bg-white/95 px-4 py-4 shadow-[0_4px_16px_rgba(26,36,32,0.08)] sm:right-6 sm:top-7 sm:px-5 sm:py-5">
               <div>
                 <span className="block text-xs font-bold text-[#6b7b75]">Compatibilidade</span>
-                <strong className="mt-1.5 block text-[2rem] font-bold leading-none text-[#1a2420]">
+                <strong className="mt-1.5 block text-[1.75rem] font-bold leading-none text-[#1a2420] sm:text-[2rem]">
                   94%
                 </strong>
               </div>
               <span
-                className="h-11 w-11 rounded-full border-[6px] border-[#dce7e4] border-t-[#2d4a3e]"
+                className="h-10 w-10 shrink-0 rounded-full border-[6px] border-[#dce7e4] border-t-[#2d4a3e] sm:h-11 sm:w-11"
                 aria-hidden="true"
               />
             </div>
 
             {/* Floating Bottom Card */}
-            <div className="absolute bottom-8 left-6 flex w-[235px] items-center gap-3.5 rounded-[10px] border border-[#e4e0da] bg-white/95 px-5 py-4 shadow-[0_4px_16px_rgba(26,36,32,0.08)]">
+            <div className="absolute bottom-5 left-4 flex w-[min(235px,86%)] items-center gap-3 rounded-[10px] border border-[#e4e0da] bg-white/95 px-4 py-3.5 shadow-[0_4px_16px_rgba(26,36,32,0.08)] sm:bottom-8 sm:left-6 sm:gap-3.5 sm:px-5 sm:py-4">
               <span className="h-8 w-8 shrink-0 rounded-[8px] bg-[#e8eeea]" aria-hidden="true" />
               <span className="text-xs font-bold leading-snug text-[#6b7b75]">
                 Aftercare contínuo e dados protegidos pela LGPD
@@ -493,7 +493,7 @@ export default function HomePage() {
 
           {/* Toolbar de Busca Customizável */}
           <div className="mb-6 flex flex-wrap items-center gap-3">
-            <div className="relative min-w-[240px] flex-1">
+            <div className="relative w-full min-w-0 sm:min-w-[240px] sm:flex-1">
               <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9aaba5]" />
               <input
                 type="search"
@@ -513,7 +513,7 @@ export default function HomePage() {
                 )
               }
               aria-label="Ordenar profissionais"
-              className="psi-input min-h-[46px] px-3.5 text-xs font-semibold text-[#1a2420]"
+              className="psi-input min-h-[46px] w-full px-3.5 text-xs font-semibold text-[#1a2420] sm:w-auto"
             >
               <option value="RELEVANCE">Ordenar: Padrão</option>
               <option value="PRICE_ASC">Menor valor da sessão</option>

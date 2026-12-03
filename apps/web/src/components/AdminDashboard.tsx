@@ -137,7 +137,28 @@ export function AdminDashboard({ user }: { user: AuthUserMe }) {
           <h2 className="font-editorial text-xl font-bold text-[#1a2420]">
             Registros recentes (imutáveis, sem PII)
           </h2>
-          <div className="mt-4 overflow-x-auto">
+          <div className="mt-4 space-y-2.5 md:hidden">
+            {logs.map((l) => (
+              <div
+                key={l.id}
+                className="rounded-[10px] border border-[#eeebe6] bg-[#faf8f5] p-3 text-xs"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate font-mono text-[11px] font-bold text-[#2d4a3e]">
+                    {l.action}
+                  </span>
+                  <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-[#1a2420]">
+                    {l.actorRole || 'ANON'}
+                  </span>
+                </div>
+                <p className="mt-1 text-[11px] text-[#6b7b75]">
+                  {l.resourceType} • {new Date(l.createdAt).toLocaleString('pt-BR')}
+                </p>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-4 hidden overflow-x-auto md:block">
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-[#e4e0da] text-[#6b7b75]">
