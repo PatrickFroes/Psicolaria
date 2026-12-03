@@ -1,0 +1,43 @@
+{
+  "name": "psicolaria-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Psicolaria — Plataforma de Psicologia com Aftercare Interativo, Agenda Inteligente e Segurança by Design",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "node scripts/dev-all.mjs",
+    "build:shared": "npm --workspace=@psicolaria/shared run build",
+    "dev:api": "npm --workspace=@psicolaria/api run start:dev",
+    "dev:web": "npm --workspace=@psicolaria/web run dev",
+    "dev:mobile": "npm --workspace=@psicolaria/mobile run android",
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "db:migrate": "npm --workspace=@psicolaria/api run prisma:migrate",
+    "db:seed": "npm --workspace=@psicolaria/api run prisma:seed",
+    "test:api": "npm --workspace=@psicolaria/api run test",
+    "test:e2e": "npm --workspace=@psicolaria/api run test:e2e"
+  },
+  "overrides": {
+    "@babel/core": "<=7.28.5",
+    "@babel/parser": "<=7.28.5",
+    "@babel/types": "<=7.28.5",
+    "@babel/traverse": "<=7.28.5",
+    "@babel/generator": "<=7.28.5",
+    "@babel/template": "<=7.28.5",
+    "@babel/helpers": "<=7.28.5",
+    "@babel/helper-string-parser": "<=7.28.5",
+    "@babel/helper-validator-identifier": "<=7.28.5",
+    "@babel/helper-validator-option": "<=7.28.5",
+    "@babel/helper-compilation-targets": "<=7.28.5",
+    "@babel/helper-module-imports": "<=7.28.5",
+    "@babel/helper-module-transforms": "<=7.28.5",
+    "@babel/helper-plugin-utils": "<=7.28.5",
+    "@babel/helper-skip-transparent-expression-wrappers": "<=7.28.5"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

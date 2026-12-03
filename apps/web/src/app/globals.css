@@ -1,0 +1,156 @@
+@import "tailwindcss";
+
+/* ============================================================
+   PSICOLARIA — DESIGN SYSTEM TOKENS (Guia oficial do protótipo)
+   ============================================================ */
+:root {
+  --color-page: #f5f3ef;
+  --color-page-alt: #faf8f5;
+  --color-surface: #ffffff;
+  --color-surface-warm: #f0ede8;
+  --color-surface-sidebar: #f4f1ea;
+  --color-surface-soft: #e8eeea;
+
+  --color-text: #1a2420;
+  --color-text-muted: #6b7b75;
+  --color-text-soft: #9aaba5;
+  --color-text-inverse: #ffffff;
+
+  --color-brand: #2d4a3e;
+  --color-brand-dark: #1e332a;
+  --color-brand-mid: #4a7060;
+  --color-brand-light: #7a9e8e;
+  --color-brand-soft: #e8eeea;
+  --color-brand-xsoft: #f0f5f2;
+
+  --color-warm-100: #f5f3ef;
+  --color-warm-200: #ede9e3;
+  --color-warm-300: #ddd8d0;
+  --color-warm-400: #b8b0a5;
+
+  --color-border: #e4e0da;
+  --color-border-soft: #eeebe6;
+  --color-border-input: #d8d4ce;
+  --color-border-focus: #2d4a3e;
+
+  --color-success: #3a7d5a;
+  --color-success-soft: #e6f4ec;
+  --color-warning: #c47c2b;
+  --color-warning-soft: #fef3e2;
+  --color-error: #c0392b;
+  --color-error-soft: #fdecea;
+
+  --shadow-xs: 0 1px 3px rgba(26, 36, 32, 0.06);
+  --shadow-sm: 0 2px 8px rgba(26, 36, 32, 0.07);
+  --shadow-md: 0 4px 16px rgba(26, 36, 32, 0.09);
+  --shadow-card: 0 1px 4px rgba(26, 36, 32, 0.06), 0 4px 16px rgba(26, 36, 32, 0.06);
+}
+
+html {
+  scroll-behavior: smooth;
+  scrollbar-gutter: stable;
+}
+
+body {
+  background: radial-gradient(
+    circle at 50% 10%,
+    var(--color-surface) 0%,
+    var(--color-page) 54%,
+    #f7fafb 100%
+  );
+  background-attachment: fixed;
+  color: var(--color-text);
+  font-family: var(--font-sans), 'Inter', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-editorial {
+  font-family: var(--font-serif), 'Playfair Display', Georgia, serif;
+}
+
+/* Símbolo oficial do logo (círculo dividido conic-gradient) */
+.psi-logo-symbol {
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background: conic-gradient(var(--color-brand) 0deg 180deg, var(--color-brand-light) 180deg 360deg);
+  flex-shrink: 0;
+}
+
+.psi-card {
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  box-shadow: var(--shadow-card);
+}
+
+.psi-btn-primary {
+  background-color: var(--color-brand);
+  color: var(--color-text-inverse);
+  border-radius: 10px;
+  font-weight: 600;
+  transition: background-color 140ms ease, transform 140ms ease;
+}
+
+.psi-btn-primary:hover {
+  background-color: var(--color-brand-dark);
+}
+
+.psi-btn-secondary {
+  background-color: rgba(255, 255, 255, 0.86);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  font-weight: 600;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.psi-btn-secondary:hover {
+  background-color: var(--color-warm-100);
+  border-color: var(--color-warm-300);
+}
+
+.psi-input {
+  border: 1.5px solid var(--color-border-input);
+  border-radius: 10px;
+  background-color: rgba(255, 255, 255, 0.92);
+  color: var(--color-text);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.psi-input:focus {
+  outline: none;
+  border-color: var(--color-border-focus);
+  box-shadow: 0 0 0 3px rgba(45, 74, 62, 0.1);
+}
+
+/* Scrollbar suave */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-warm-300);
+  border-radius: 9999px;
+}
+
+/* Modern Web Guidance: contenção de scroll para <dialog> modal nativo */
+dialog:modal {
+  overscroll-behavior: contain;
+  margin: auto;
+  padding: 0;
+  border: none;
+  background: transparent;
+  max-width: min(94vw, 660px);
+  width: 100%;
+}
+
+dialog::backdrop {
+  background: rgba(26, 36, 32, 0.5);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}

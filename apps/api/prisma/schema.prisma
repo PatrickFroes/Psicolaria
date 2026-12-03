@@ -1,0 +1,699 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  PATIENT
+  PSYCHOLOGIST
+  ADMIN
+}
+
+enum CrpStatus {
+  NOT_SUBMITTED
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum SessionModality {
+  ONLINE
+  IN_PERSON
+}
+
+enum SessionType {
+  REGULAR
+  WELCOME_15MIN
+}
+
+enum SessionStatus {
+  SCHEDULED
+  CONFIRMED
+  COMPLETED
+  CANCELLED_BY_PATIENT
+  CANCELLED_BY_PSYCHOLOGIST
+  NO_SHOW
+}
+
+enum PaymentTrackingStatus {
+  NOT_APPLICABLE
+  PENDING
+  PAID_EXTERNALLY
+  WAIVED
+}
+
+enum RelationshipOrigin {
+  MARKETPLACE
+  DIRECT_INVITE
+}
+
+enum RelationshipStatus {
+  ACTIVE
+  PAUSED
+  ENDED
+}
+
+enum ConversationCategory {
+  LEAD
+  ACTIVE_PATIENT
+}
+
+enum AftercareTaskStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  SKIPPED
+}
+
+enum AftercareTaskCategory {
+  COGNITIVE_EXERCISE
+  BREATHING_MINDFULNESS
+  BEHAVIORAL_HABIT
+  REFLECTION
+  READING_MEDIA
+  WORKSHEET
+  CHECKLIST
+  EXPOSURE_EXPERIMENT
+  SOMATIC_BODY
+}
+
+enum RecommendationType {
+  BOOK
+  ARTICLE
+  VIDEO
+  PODCAST
+  AUDIO_EXERCISE
+  TOOL
+  MOVIE_SERIES
+  PLAYLIST_MUSIC
+}
+
+enum RecommendationStatus {
+  SAVED
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum WorksheetType {
+  CBT_THOUGHT_RECORD
+  TRIGGER_MAP
+  WHEEL_OF_LIFE
+  WEEKLY_REFLECTION
+  GRATITUDE_WINS
+  BEHAVIORAL_EXPERIMENT
+  SLEEP_HYGIENE_LOG
+  VALUES_COMPASS
+}
+
+enum CalendarPrivacyMode {
+  DISCREET
+  STANDARD
+}
+
+enum TaxRegime {
+  PF_RECEITA_SAUDE
+  PJ_NFSE
+}
+
+enum OAuthPurpose {
+  LOGIN
+  GOOGLE_CALENDAR
+}
+
+enum TemplateKind {
+  TASK
+  RECOMMENDATION
+}
+
+model User {
+  id                 String    @id @default(uuid())
+  name               String
+  email              String    @unique
+  birthDate          DateTime?
+  passwordHash       String?
+  googleId           String?   @unique
+  role               UserRole
+  isActive           Boolean   @default(true)
+  onboardingComplete Boolean   @default(true)
+  deletedAt          DateTime?
+  retentionLocked    Boolean   @default(false)
+  termsVersion       String?
+  termsAcceptedAt    DateTime?
+  privacyVersion     String?
+  privacyAcceptedAt  DateTime?
+  expoPushToken      String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  psychologistProfile PsychologistProfile?
+  patientProfile      PatientProfile?
+  refreshSessions     RefreshSession[]
+  googleIntegration   GoogleIntegration?
+  sentMessages        Message[]            @relation("SentMessages")
+  auditLogs           AuditLog[]           @relation("ActorAuditLogs")
+
+  @@index([role, isActive])
+}
+
+model RefreshSession {
+  id                  String    @id @default(uuid())
+  userId              String
+  familyId            String
+  tokenHash           String    @unique
+  userAgent           String?
+  ipHash              String?
+  expiresAt           DateTime
+  revokedAt           DateTime?
+  replacedBySessionId String?
+  createdAt           DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, familyId])
+  @@index([expiresAt])
+}
+
+model OAuthPkceState {
+  id              String       @id @default(uuid())
+  state           String       @unique
+  codeVerifierEnc String
+  purpose         OAuthPurpose
+  userId          String?
+  clientType      String       @default("WEB")
+  roleHint        UserRole?
+  inviteCode      String?
+  expiresAt       DateTime
+  consumedAt      DateTime?
+  createdAt       DateTime     @default(now())
+
+  @@index([expiresAt])
+}
+
+model GoogleIntegration {
+  id                  String              @id @default(uuid())
+  userId              String              @unique
+  googleEmail         String
+  scopes              String[]
+  accessTokenEnc      String
+  refreshTokenEnc     String?
+  tokenExpiresAt      DateTime?
+  dedicatedCalendarId String?
+  calendarSyncEnabled Boolean             @default(false)
+  privacyMode         CalendarPrivacyMode @default(DISCREET)
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model PsychologistProfile {
+  id                       String              @id @default(uuid())
+  userId                   String              @unique
+  slug                     String              @unique
+  crpNumber                String?
+  crpStatus                CrpStatus           @default(NOT_SUBMITTED)
+  crpDocumentKey           String?
+  crpReviewedAt            DateTime?
+  crpReviewNotes           String?
+  headline                 String?
+  bio                      String?
+  education                String?
+  specialties               String[]            @default([])
+  approaches                String[]            @default([])
+  targetAudiences           String[]            @default([])
+  languages                 String[]            @default(["Português"])
+  pronouns                  String?
+  firstSessionGuide         String?
+  customFaqs                Json?
+  modalities                SessionModality[]   @default([ONLINE])
+  sessionPriceCents         Int                 @default(18000)
+  sessionDurationMinutes    Int                 @default(50)
+  offersWelcomeSession      Boolean             @default(true)
+  welcomeSessionPriceCents  Int                 @default(0)
+  city                      String?
+  state                     String?
+  introVideoUrl             String?
+  avatarUrl                 String?
+  responseHoursText         String              @default("Seg a Sex, das 9h às 19h")
+  cancellationPolicyHours   Int                 @default(24)
+  inviteCode                String              @unique
+  taxRegime                 TaxRegime           @default(PF_RECEITA_SAUDE)
+  cnpjOrCpfEnc              String?
+  clinicLegalName           String?
+  clinicAddress             String?
+  defaultContractTitle      String?
+  defaultContractTerms      String?
+  defaultReceiptDescription String?
+  receiptFooterNotes        String?
+  receiptAccentColor        String              @default("#2D4A3E")
+  calendarPrivacyMode       CalendarPrivacyMode @default(STANDARD)
+  intakeEnabled             Boolean             @default(false)
+  intakeTitle               String?
+  intakeIntroText           String?
+  intakeBlocks              Json?
+  createdAt                 DateTime            @default(now())
+  updatedAt                 DateTime            @updatedAt
+
+  user               User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  availabilitySlots  AvailabilitySlot[]
+  scheduleBlocks     ScheduleBlock[]
+  careRelationships  CareRelationship[]
+  favoritedBy        PatientFavorite[]
+  sessions           TherapySession[]
+  waitlistEntries    WaitlistEntry[]
+  conversations      Conversation[]
+  aftercareTemplates AftercareTemplate[]
+  aftercareTasks     AftercareTask[]
+  recommendations    AftercareRecommendation[]
+  crisisPlans        CrisisPlan[]
+  contracts          TherapeuticContract[]
+  intakeForms        IntakeForm[]
+  clinicalNotes      ClinicalNote[]
+  fiscalReceipts     FiscalReceipt[]
+
+  @@index([crpStatus])
+}
+
+model PatientProfile {
+  id                        String              @id @default(uuid())
+  userId                    String              @unique
+  preferredApproaches       String[]            @default([])
+  mainGoals                 String[]            @default([])
+  shareMoodWithPsychologist Boolean             @default(true)
+  calendarPrivacyMode       CalendarPrivacyMode @default(DISCREET)
+  emergencyContactName      String?
+  emergencyContactPhoneEnc  String?
+  cpfForReceiptsEnc         String?
+  createdAt                 DateTime            @default(now())
+  updatedAt                 DateTime            @updatedAt
+
+  user              User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  careRelationships CareRelationship[]
+  favorites         PatientFavorite[]
+  sessions          TherapySession[]
+  waitlistEntries   WaitlistEntry[]
+  conversations     Conversation[]
+  aftercareTasks    AftercareTask[]
+  aftercareEntries  AftercareTaskEntry[]
+  recommendations   AftercareRecommendation[]
+  moodEntries       MoodEntry[]
+  preSessionChecks  PreSessionCheckIn[]
+  crisisPlans       CrisisPlan[]
+  contracts         TherapeuticContract[]
+  intakeForms       IntakeForm[]
+  clinicalNotes     ClinicalNote[]
+  fiscalReceipts    FiscalReceipt[]
+}
+
+model PatientFavorite {
+  id             String   @id @default(uuid())
+  patientId      String
+  psychologistId String
+  createdAt      DateTime @default(now())
+
+  patient      PatientProfile      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  psychologist PsychologistProfile @relation(fields: [psychologistId], references: [id], onDelete: Cascade)
+
+  @@unique([patientId, psychologistId])
+  @@index([patientId])
+}
+
+model CareRelationship {
+  id                            String             @id @default(uuid())
+  psychologistId                String
+  patientId                     String
+  origin                        RelationshipOrigin @default(MARKETPLACE)
+  status                        RelationshipStatus @default(ACTIVE)
+  customSessionPriceCents       Int?
+  customSessionDurationMinutes  Int?
+  customCancellationNoticeHours Int?
+  billingNotes                  String?
+  createdAt                     DateTime           @default(now())
+  updatedAt                     DateTime           @updatedAt
+
+  psychologist PsychologistProfile @relation(fields: [psychologistId], references: [id], onDelete: Cascade)
+  patient      PatientProfile      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@unique([psychologistId, patientId])
+  @@index([psychologistId, status])
+  @@index([patientId, status])
+}
+
+model AvailabilitySlot {
+  id             String  @id @default(uuid())
+  psychologistId String
+  dayOfWeek      Int
+  startTime      String
+  endTime        String
+  isActive       Boolean @default(true)
+
+  psychologist PsychologistProfile @relation(fields: [psychologistId], references: [id], onDelete: Cascade)
+
+  @@index([psychologistId, dayOfWeek, isActive])
+}
+
+model ScheduleBlock {
+  id             String   @id @default(uuid())
+  psychologistId String
+  startsAt       DateTime
+  endsAt         DateTime
+  reason         String?
+  createdAt      DateTime @default(now())
+
+  psychologist PsychologistProfile @relation(fields: [psychologistId], references: [id], onDelete: Cascade)
+
+  @@index([psychologistId, startsAt, endsAt])
+}
+
+model TherapySession {
+  id                          String                @id @default(uuid())
+  psychologistId              String
+  patientId                   String
+  startsAt                    DateTime
+  endsAt                      DateTime
+  durationMinutes             Int
+  modality                    SessionModality       @default(ONLINE)
+  sessionType                 SessionType           @default(REGULAR)
+  status                      SessionStatus         @default(SCHEDULED)
+  priceCents                  Int                   @default(0)
+  paymentTrackingStatus       PaymentTrackingStatus @default(PENDING)
+  recurringGroupId            String?
+  patientNotesEnc             String?
+  googleMeetUrl               String?
+  psychologistCalendarEventId String?
+  patientCalendarEventId      String?
+  cancellationReason          String?
+  createdAt                   DateTime              @default(now())
+  updatedAt                   DateTime              @updatedAt
+
+  psychologist      PsychologistProfile @relation(fields: [psychologistId], references: [id], onDelete: Cascade)
+  patient           PatientProfile      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  aftercareTasks    AftercareTask[]
+  preSessionCheckIn PreSessionCheckIn?
+  clinicalNote      ClinicalNote?
+  fiscalReceipt     FiscalReceipt?
+
+  @@index([psychologistId, startsAt, endsAt])
+  @@index([patientId, startsAt])
+}
+
+model WaitlistEntry {
+  id              String   @id @default(uuid())
+  psychologistId  String
+  patientId       String
+  preferredDays   Int[]
+  preferredPeriod String   @default("ANY")
+  noteEnc         String?
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+
+  psychologist PsychologistProfile @relation(fields: [psychologistId], references: [id], onDelete: Cascade)
+  patient      PatientProfile      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([psychologistId, isActive])
+}
+
+model Conversation {
+  id             String               @id @default(uuid())
+  psychologistId String
+  patientId      String
+  category       ConversationCategory @default(LEAD)
+  lastMessageAt  DateTime             @default(now())
+  createdAt      DateTime             @default(now())
+
+  psychologist PsychologistProfile @relation(fields: [psychologistId], references: [id], onDelete: Cascade)
+  patient      PatientProfile      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  messages     Message[]
+
+  @@unique([psychologistId, patientId])
+  @@index([psychologistId, category, lastMessageAt])
+  @@index([patientId, lastMessageAt])
+}
+
+model Message {
+  id             String    @id @default(uuid())
+  conversationId String
+  senderUserId   String
+  contentEnc     String
+  readAt         DateTime?
+  createdAt      DateTime  @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User         @relation("SentMessages", fields: [senderUserId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+}
+
+model AftercareTemplate {
+  id                  String                 @id @default(uuid())
+  psychologistId      String
+  kind                TemplateKind
+  title               String
+  description         String?
+  category            AftercareTaskCategory?
+  customCategoryLabel String?
+  worksheetType       WorksheetType?
+  recommendationType  RecommendationType?
+  customTypeLabel     String?
+  url                 String?
+  frequencyLabel      String?
+  checklistItems      String[]               @default([])
+  customBlocks        Json?
+  allowMultipleEntries Boolean               @default(false)
+  createdAt           DateTime               @default(now())
+
+  psychologist PsychologistProfile @relation(fields: [psychologistId], references: [id], onDelete: Cascade)
+
+  @@index([psychologistId, kind])
+}
+
+model AftercareTask {
+  id                      String                @id @default(uuid())
+  psychologistId          String
+  patientId               String
+  sessionId               String?
+  title                   String
+  description             String
+  category                AftercareTaskCategory @default(REFLECTION)
+  customCategoryLabel     String?
+  worksheetType           WorksheetType?
+  pathwayName             String?
+  frequencyLabel          String?
+  resourceUrl             String?
+  checklistItems          String[]              @default([])
+  customBlocks            Json?
+  allowMultipleEntries    Boolean               @default(false)
+  checklistProgressEnc    String?
+  status                  AftercareTaskStatus   @default(PENDING)
+  dueDate                 DateTime?
+  releaseAt               DateTime              @default(now())
+  patientReflectionEnc    String?
+  worksheetResponsesEnc   String?
+  difficultyRating        Int?
+  psychologistFeedbackEnc String?
+  psychologistFeedbackAt  DateTime?
+  completedAt             DateTime?
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+
+  psychologist PsychologistProfile  @relation(fields: [psychologistId], references: [id], onDelete: Cascade)
+  patient      PatientProfile       @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  session      TherapySession?      @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  entries      AftercareTaskEntry[]
+
+  @@index([patientId, releaseAt, status])
+  @@index([psychologistId, patientId])
+}
+
+model AftercareTaskEntry {
+  id               String   @id @default(uuid())
+  taskId           String
+  patientId        String
+  entryDate        DateTime @default(now())
+  responsesEnc     String
+  reflectionEnc    String?
+  difficultyRating Int?
+  createdAt        DateTime @default(now())
+
+  task    AftercareTask  @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  patient PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([taskId, entryDate])
+  @@index([patientId, entryDate])
+}
+
+model AftercareRecommendation {
+  id              String               @id @default(uuid())
+  psychologistId  String
+  patientId       String
+  title           String
+  type            RecommendationType   @default(TOOL)
+  customTypeLabel String?
+  description     String?
+  url             String?
+  status          RecommendationStatus @default(SAVED)
+  isFavorite      Boolean              @default(false)
+  patientNoteEnc  String?
+  viewedAt        DateTime?
+  completedAt     DateTime?
+  createdAt       DateTime             @default(now())
+
+  psychologist PsychologistProfile @relation(fields: [psychologistId], references: [id], onDelete: Cascade)
+  patient      PatientProfile      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([patientId, createdAt])
+  @@index([psychologistId, patientId])
+}
+
+model MoodEntry {
+  id                     String   @id @default(uuid())
+  patientId              String
+  moodScore              Int
+  anxietyScore           Int?
+  energyScore            Int?
+  noteEnc                String?
+  tags                   String[] @default([])
+  sharedWithPsychologist Boolean  @default(true)
+  createdAt              DateTime @default(now())
+
+  patient PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([patientId, createdAt])
+}
+
+model PreSessionCheckIn {
+  id                 String   @id @default(uuid())
+  sessionId          String   @unique
+  patientId          String
+  moodScore          Int
+  topTopicsEnc       String
+  highlightOfWeekEnc String?
+  createdAt          DateTime @default(now())
+
+  session TherapySession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  patient PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+}
+
+model CrisisPlan {
+  id                  String   @id @default(uuid())
+  psychologistId      String
+  patientId           String
+  warningSignsEnc     String?
+  copingStrategiesEnc String
+  trustedContactsEnc  String?
+  updatedAt           DateTime @updatedAt
+  createdAt           DateTime @default(now())
+
+  psychologist PsychologistProfile @relation(fields: [psychologistId], references: [id], onDelete: Cascade)
+  patient      PatientProfile      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@unique([psychologistId, patientId])
+}
+
+model TherapeuticContract {
+  id                      String    @id @default(uuid())
+  psychologistId          String
+  patientId               String
+  title                   String
+  termsBody               String
+  version                 Int       @default(1)
+  sessionFeeCents         Int
+  cancellationNoticeHours Int       @default(24)
+  acceptedAt              DateTime?
+  acceptedIpHash          String?
+  createdAt               DateTime  @default(now())
+
+  psychologist PsychologistProfile @relation(fields: [psychologistId], references: [id], onDelete: Cascade)
+  patient      PatientProfile      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([psychologistId, patientId])
+}
+
+model IntakeForm {
+  id                    String   @id @default(uuid())
+  psychologistId        String
+  patientId             String
+  mainReasonEnc         String?
+  previousTherapyEnc    String?
+  currentMedicationsEnc String?
+  sleepAndRoutineEnc    String?
+  expectationsEnc       String?
+  customResponsesEnc    String?
+  blocksSnapshot        Json?
+  submittedAt           DateTime @default(now())
+
+  psychologist PsychologistProfile @relation(fields: [psychologistId], references: [id], onDelete: Cascade)
+  patient      PatientProfile      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@unique([psychologistId, patientId])
+}
+
+model ClinicalNote {
+  id               String   @id @default(uuid())
+  sessionId        String   @unique
+  psychologistId   String
+  patientId        String
+  subjectiveEnc    String
+  interventionsEnc String?
+  nextStepsEnc     String?
+  retentionUntil   DateTime
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  session      TherapySession      @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  psychologist PsychologistProfile @relation(fields: [psychologistId], references: [id], onDelete: Cascade)
+  patient      PatientProfile      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([psychologistId, patientId])
+}
+
+model FiscalReceipt {
+  id                 String    @id @default(uuid())
+  sessionId          String    @unique
+  psychologistId     String
+  patientId          String
+  receiptNumber      String    @unique
+  taxRegime          TaxRegime
+  issuerName         String
+  issuerCrp          String?
+  issuerDocEnc       String?
+  payerName          String
+  payerCpfEnc        String?
+  serviceDescription String
+  footerNotes        String?
+  issuerAddress      String?
+  accentColor        String    @default("#2D4A3E")
+  amountCents        Int
+  issuedAt           DateTime  @default(now())
+  externalNfseId     String?
+  externalStatus     String    @default("READY_FOR_RECEITA_SAUDE")
+
+  session      TherapySession      @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  psychologist PsychologistProfile @relation(fields: [psychologistId], references: [id], onDelete: Cascade)
+  patient      PatientProfile      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([psychologistId, issuedAt])
+  @@index([patientId, issuedAt])
+}
+
+model AuditLog {
+  id           String    @id @default(uuid())
+  actorUserId  String?
+  actorRole    UserRole?
+  action       String
+  resourceType String
+  resourceId   String?
+  ipHash       String?
+  metadataJson Json?
+  createdAt    DateTime  @default(now())
+
+  actor User? @relation("ActorAuditLogs", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([actorUserId, createdAt])
+  @@index([resourceType, resourceId])
+  @@index([action, createdAt])
+}

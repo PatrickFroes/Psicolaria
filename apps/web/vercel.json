@@ -1,0 +1,4 @@
+{
+  "installCommand": "cd ../.. && npm install --legacy-peer-deps",
+  "buildCommand": "cd ../.. && npm --workspace=@psicolaria/shared run build && npm --workspace=@psicolaria/web run build"
+}

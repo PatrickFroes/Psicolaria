@@ -1,0 +1,16 @@
+node_modules
+**/node_modules
+.git
+.next
+**/.next
+.expo
+**/.expo
+apps/mobile
+apps/web
+apps/api/uploads
+apps/api/dist
+packages/shared/dist
+.env
+.env.*
+!.env.example
+*.log
