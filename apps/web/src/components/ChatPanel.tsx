@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
-import { AlertTriangle, Lock, Search, Send } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Lock, Search, Send } from 'lucide-react';
 import { EMERGENCY_RESOURCES } from '@psicolaria/shared';
 import { apiFetch, getAccessToken, WS_BASE_URL } from '@/lib/api';
 
@@ -50,6 +50,7 @@ export function ChatPanel({
   const [filterTab, setFilterTab] = useState<'ALL' | 'ACTIVE_PATIENT' | 'LEAD'>('ALL');
   const [chatSearch, setChatSearch] = useState('');
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [mobileShowThread, setMobileShowThread] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
@@ -165,8 +166,12 @@ export function ChatPanel({
         </span>
       </div>
 
-      <div className="grid min-h-[470px] md:grid-cols-12">
-        <aside className="border-r border-[#eeebe6] bg-[#faf8f5] md:col-span-4">
+      <div className="grid min-h-[470px] grid-cols-1 md:grid-cols-12">
+        <aside
+          className={`min-w-0 border-b border-[#eeebe6] bg-[#faf8f5] md:col-span-4 md:block md:border-r md:border-b-0 ${
+            mobileShowThread && activeConv ? 'hidden' : 'block'
+          }`}
+        >
           {role === 'PSYCHOLOGIST' && (
             <div className="space-y-2 border-b border-[#eeebe6] p-2.5">
               <div className="flex gap-1">
@@ -213,15 +218,18 @@ export function ChatPanel({
                   <button
                     key={conv.id}
                     type="button"
-                    onClick={() => setActiveId(conv.id)}
-                    className={`w-full p-4 text-left transition ${
+                    onClick={() => {
+                      setActiveId(conv.id);
+                      setMobileShowThread(true);
+                    }}
+                    className={`w-full min-w-0 p-4 text-left transition ${
                       activeId === conv.id ? 'bg-[#e8eeea]/80' : 'hover:bg-white'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-bold text-[#1a2420]">{title}</span>
+                    <div className="flex min-w-0 items-center justify-between gap-2">
+                      <span className="truncate text-sm font-bold text-[#1a2420]">{title}</span>
                       <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
                           conv.category === 'ACTIVE_PATIENT'
                             ? 'bg-[#e6f4ec] text-[#3a7d5a]'
                             : 'bg-[#fef3e2] text-[#c47c2b]'
@@ -240,37 +248,51 @@ export function ChatPanel({
           </div>
         </aside>
 
-        <div className="flex flex-col bg-white md:col-span-8">
+        <div
+          className={`min-w-0 flex-col bg-white md:col-span-8 md:flex ${
+            mobileShowThread && activeConv ? 'flex' : 'hidden'
+          }`}
+        >
           {!activeConv ? (
             <div className="flex flex-1 items-center justify-center p-8 text-sm text-[#6b7b75]">
               Selecione uma conversa ao lado para ler e responder mensagens.
             </div>
           ) : (
             <>
-              <div className="border-b border-[#eeebe6] px-5 py-3.5">
-                <p className="text-sm font-bold text-[#1a2420]">
-                  {role === 'PSYCHOLOGIST'
-                    ? activeConv.patient.name
-                    : activeConv.psychologist.name}
-                </p>
-                <p className="text-[11px] text-[#6b7b75]">
-                  Horário de resposta: {activeConv.psychologist.responseHoursText}
-                </p>
+              <div className="flex items-center gap-2.5 border-b border-[#eeebe6] px-4 py-3 sm:px-5 sm:py-3.5">
+                <button
+                  type="button"
+                  onClick={() => setMobileShowThread(false)}
+                  aria-label="Voltar para lista de conversas"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#f5f3ef] text-[#2d4a3e] md:hidden"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                </button>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-bold text-[#1a2420]">
+                    {role === 'PSYCHOLOGIST'
+                      ? activeConv.patient.name
+                      : activeConv.psychologist.name}
+                  </p>
+                  <p className="truncate text-[11px] text-[#6b7b75]">
+                    Horário de resposta: {activeConv.psychologist.responseHoursText}
+                  </p>
+                </div>
               </div>
 
-              <div className="max-h-[360px] flex-1 space-y-3 overflow-y-auto p-5">
+              <div className="max-h-[420px] min-h-[300px] flex-1 space-y-3 overflow-y-auto p-4 sm:max-h-[360px] sm:p-5">
                 {messages.map((m) => {
                   const mine = m.senderUserId === currentUserId;
                   return (
                     <div key={m.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
                       <div
-                        className={`max-w-[80%] rounded-[12px] px-4 py-2.5 text-sm ${
+                        className={`max-w-[85%] break-words rounded-[12px] px-3.5 py-2.5 text-sm sm:max-w-[80%] sm:px-4 ${
                           mine
                             ? 'bg-[#2d4a3e] text-white'
                             : 'border border-[#e4e0da] bg-[#f5f3ef] text-[#1a2420]'
                         }`}
                       >
-                        <p className="whitespace-pre-wrap">{m.content}</p>
+                        <p className="whitespace-pre-wrap break-words">{m.content}</p>
                         <p
                           className={`mt-1 text-[10px] ${
                             mine ? 'text-white/70' : 'text-[#6b7b75]'
@@ -287,21 +309,22 @@ export function ChatPanel({
                 })}
               </div>
 
-              <form onSubmit={handleSend} className="flex gap-2 border-t border-[#eeebe6] p-3">
+              <form onSubmit={handleSend} className="flex min-w-0 items-center gap-2 border-t border-[#eeebe6] p-3">
                 <input
                   type="text"
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
-                  placeholder="Digite sua mensagem segura..."
-                  className="psi-input min-h-[42px] flex-1 px-4 text-sm"
+                  placeholder="Digite sua mensagem..."
+                  className="psi-input min-h-[42px] min-w-0 flex-1 px-3.5 text-sm"
                 />
                 <button
                   type="submit"
                   disabled={sending || !draft.trim()}
-                  className="psi-btn-primary inline-flex items-center gap-1.5 px-4 text-sm disabled:opacity-50"
+                  aria-label="Enviar mensagem"
+                  className="psi-btn-primary inline-flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 px-3.5 text-sm disabled:opacity-50 sm:px-4"
                 >
                   <Send className="h-4 w-4" />
-                  Enviar
+                  <span className="hidden sm:inline">Enviar</span>
                 </button>
               </form>
             </>

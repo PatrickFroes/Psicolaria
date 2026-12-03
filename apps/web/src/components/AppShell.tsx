@@ -95,7 +95,7 @@ export function AppShell({
   }
 
   return (
-    <div className="min-h-screen bg-[#f5f3ef] lg:grid lg:h-screen lg:grid-cols-[260px_1fr] lg:overflow-hidden">
+    <div className="min-h-screen overflow-x-hidden bg-[#f5f3ef] lg:grid lg:h-screen lg:grid-cols-[260px_1fr] lg:overflow-hidden">
       {/* DESKTOP SIDEBAR ESQUERDA (#f4f1ea) — 100% preservada em lg+ */}
       <aside className="hidden lg:flex lg:h-screen lg:flex-col lg:gap-5 lg:overflow-y-auto lg:border-r lg:border-[#e3e0da] lg:bg-[#f4f1ea] lg:px-4 lg:py-5">
         <div className="flex items-center justify-between gap-2 border-b border-[#eeebe6] pb-3">
