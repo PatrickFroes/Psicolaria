@@ -40,6 +40,7 @@ import { StudioReceipt } from './ContractsReceiptsStudio';
 import { IntroVideoPlayer } from './IntroVideoPlayer';
 import { MyAccountPanel } from './MyAccountPanel';
 import { StudioTemplateItem } from './PsychologistAftercareStudio';
+import { PsychologistAgendaPanel } from './PsychologistAgendaPanel';
 import { PsychologistFinancePanel } from './PsychologistFinancePanel';
 import {
   HubPatientCard,
@@ -50,7 +51,6 @@ import {
   ClinicTemplatesSection,
   PsychologistTemplatesHub,
 } from './PsychologistTemplatesHub';
-import { SessionsCalendar } from './SessionsCalendar';
 
 type PatientCard = HubPatientCard;
 
@@ -202,7 +202,6 @@ export function PsychologistDashboard({
   const [sessions, setSessions] = useState<SessionItem[]>([]);
   const [waitlist, setWaitlist] = useState<WaitlistEntryItem[]>([]);
   const [scheduleBlocks, setScheduleBlocks] = useState<ScheduleBlockItem[]>([]);
-  const [sessionsView, setSessionsView] = useState<'calendar' | 'list'>('calendar');
   const [selectedCalDate, setSelectedCalDate] = useState<string>(() => toLocalDateKey(new Date()));
   const [dayFreeSlots, setDayFreeSlots] = useState<
     Array<{ startsAt: string; endsAt: string; label: string }>
@@ -851,382 +850,39 @@ export function PsychologistDashboard({
           </div>
         )}
 
-        {/* TAB 1: SESSÕES EM CALENDÁRIO VISUAL + BLOQUEIO DE HORÁRIOS */}
-        {tab === 'sessions' && (() => {
-          const daySessions = sessions.filter(
-            (s) => toLocalDateKey(new Date(s.startsAt)) === selectedCalDate,
-          );
-          const dayBlocks = scheduleBlocks.filter((b) => {
-            const bStart = toLocalDateKey(new Date(b.startsAt));
-            const bEnd = toLocalDateKey(new Date(b.endsAt));
-            return selectedCalDate >= bStart && selectedCalDate <= bEnd;
-          });
-          const activeWeekdays = weeklyGrid.filter((d) => d.enabled).map((d) => d.dayOfWeek);
-
-          return (
-            <div className="space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="inline-flex rounded-[10px] border border-[#e4e0da] bg-white p-1">
-                  <button
-                    type="button"
-                    onClick={() => setSessionsView('calendar')}
-                    className={`rounded-[8px] px-4 py-1.5 text-xs font-bold transition ${
-                      sessionsView === 'calendar'
-                        ? 'bg-[#2d4a3e] text-white'
-                        : 'text-[#6b7b75] hover:text-[#1a2420]'
-                    }`}
-                  >
-                    Visão Calendário
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSessionsView('list')}
-                    className={`rounded-[8px] px-4 py-1.5 text-xs font-bold transition ${
-                      sessionsView === 'list'
-                        ? 'bg-[#2d4a3e] text-white'
-                        : 'text-[#6b7b75] hover:text-[#1a2420]'
-                    }`}
-                  >
-                    Todas em Lista ({sessions.length})
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setTab('availability')}
-                  className="psi-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs text-[#2d4a3e]"
-                >
-                  <Clock className="h-3.5 w-3.5" />
-                  Configurar grade semanal
-                </button>
-              </div>
-
-              {sessionsView === 'calendar' ? (
-                <div className="grid gap-6 lg:grid-cols-12">
-                  <div className="lg:col-span-7">
-                    <SessionsCalendar
-                      sessions={sessions.map((s) => ({
-                        id: s.id,
-                        startsAt: s.startsAt,
-                        durationMinutes: s.durationMinutes,
-                        status: s.status,
-                        counterpartName: s.patient.name,
-                      }))}
-                      selectedDateKey={selectedCalDate}
-                      onSelectDateKey={setSelectedCalDate}
-                      activeWeekdays={activeWeekdays}
-                    />
-                  </div>
-
-                  <div className="space-y-4 lg:col-span-5">
-                    <div className="psi-card p-5">
-                      <h3 className="font-editorial text-lg font-bold text-[#1a2420]">
-                        Agenda em{' '}
-                        {new Date(`${selectedCalDate}T12:00:00`).toLocaleDateString('pt-BR', {
-                          weekday: 'long',
-                          day: '2-digit',
-                          month: 'long',
-                        })}
-                      </h3>
-
-                      {daySessions.length === 0 ? (
-                        <p className="mt-3 rounded-[10px] border border-dashed border-[#d8d4ce] bg-[#faf8f5] p-4 text-center text-xs text-[#6b7b75]">
-                          Nenhuma sessão marcada neste dia.
-                        </p>
-                      ) : (
-                        <div className="mt-3 space-y-3">
-                          {daySessions.map((s) => (
-                            <div
-                              key={s.id}
-                              className="rounded-[10px] border border-[#e4e0da] bg-[#faf8f5] p-4"
-                            >
-                              <p className="font-editorial text-base font-bold text-[#1a2420]">
-                                {s.patient.name}
-                              </p>
-                              <p className="mt-0.5 text-xs text-[#6b7b75]">
-                                {new Date(s.startsAt).toLocaleTimeString('pt-BR', {
-                                  hour: '2-digit',
-                                  minute: '2-digit',
-                                })}{' '}
-                                • {s.durationMinutes} min • <strong>{s.status}</strong>
-                              </p>
-                              {s.preSessionCheckIn && (
-                                <div className="mt-2 rounded-[8px] bg-[#e8eeea] p-2 text-xs text-[#1e332a]">
-                                  <strong>Check-in ({s.preSessionCheckIn.moodScore}/5):</strong>{' '}
-                                  {s.preSessionCheckIn.topTopics}
-                                </div>
-                              )}
-                              <div className="mt-3 flex flex-wrap gap-1.5">
-                                {s.googleMeetUrl && (
-                                  <a
-                                    href={s.googleMeetUrl}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="psi-btn-primary inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px]"
-                                  >
-                                    <Video className="h-3 w-3" />
-                                    Meet
-                                  </a>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setPatientFocus({ patientId: s.patient.id, subTab: 'brief' });
-                                    setTab('patients');
-                                  }}
-                                  className="psi-btn-secondary inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] text-[#2d4a3e]"
-                                  title="Abrir pasta e Resumo Pré-Sessão deste paciente"
-                                >
-                                  <ClipboardCheck className="h-3 w-3" />
-                                  Abrir paciente
-                                </button>
-                                {!s.receipt && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setPatientFocus({
-                                        patientId: s.patient.id,
-                                        subTab: 'docs',
-                                        receiptSessionId: s.id,
-                                      });
-                                      setTab('patients');
-                                    }}
-                                    className="psi-btn-secondary px-2.5 py-1.5 text-[11px]"
-                                  >
-                                    Recibo
-                                  </button>
-                                )}
-                                {s.status !== 'COMPLETED' && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleCompleteSession(s.id)}
-                                    className="rounded-[8px] bg-[#f0ede8] px-2.5 py-1.5 text-[11px] font-semibold text-[#1a2420]"
-                                  >
-                                    Concluir
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-
-                      {/* Bloqueios manuais deste dia */}
-                      {dayBlocks.length > 0 && (
-                        <div className="mt-4 space-y-2 border-t border-[#eeebe6] pt-4">
-                          <p className="flex items-center gap-1.5 text-xs font-bold text-[#c47c2b]">
-                            <Lock className="h-3.5 w-3.5" />
-                            Horários ocupados por você neste dia ({dayBlocks.length})
-                          </p>
-                          {dayBlocks.map((b) => (
-                            <div
-                              key={b.id}
-                              className="flex items-center justify-between gap-2 rounded-[10px] border border-[#c47c2b]/25 bg-[#fef3e2]/65 px-3 py-2.5 text-xs"
-                            >
-                              <div>
-                                <p className="font-bold text-[#1a2420]">
-                                  {new Date(b.startsAt).toLocaleTimeString('pt-BR', {
-                                    hour: '2-digit',
-                                    minute: '2-digit',
-                                  })}{' '}
-                                  –{' '}
-                                  {new Date(b.endsAt).toLocaleTimeString('pt-BR', {
-                                    hour: '2-digit',
-                                    minute: '2-digit',
-                                  })}
-                                </p>
-                                <p className="text-[11px] text-[#6b7b75]">
-                                  {b.reason || 'Compromisso pessoal'}
-                                </p>
-                              </div>
-                              <button
-                                type="button"
-                                disabled={savingBlock}
-                                onClick={() => handleDeleteBlock(b.id)}
-                                className="rounded-[8px] border border-[#e4e0da] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#7a3434] transition hover:bg-[#fdecea] disabled:opacity-50"
-                              >
-                                Liberar
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-
-                      {/* Horários ainda disponíveis para pacientes neste dia (1 clique para ocupar) */}
-                      <div className="mt-5 border-t border-[#eeebe6] pt-4">
-                        <p className="mb-1 text-xs font-bold text-[#2d4a3e]">
-                          Horários livres para pacientes neste dia
-                        </p>
-                        <p className="mb-2.5 text-[11px] text-[#6b7b75]">
-                          Clique em qualquer horário livre abaixo para ocupá-lo imediatamente:
-                        </p>
-                        {dayFreeSlots.length === 0 ? (
-                          <p className="text-xs text-[#9aaba5]">
-                            Sem janelas livres restantes (data passada, dia de folga ou agenda cheia).
-                          </p>
-                        ) : (
-                          <div className="flex flex-wrap gap-1.5">
-                            {dayFreeSlots.map((slot) => (
-                              <button
-                                key={slot.startsAt}
-                                type="button"
-                                disabled={savingBlock}
-                                onClick={() => handleQuickBlockSlot(slot)}
-                                title={`Clique para ocupar o horário ${slot.label}`}
-                                className="group inline-flex items-center gap-1 rounded-[6px] border border-[#e4e0da] bg-[#e8eeea]/70 px-2.5 py-1 text-[11px] font-semibold text-[#1e332a] transition hover:border-[#c47c2b] hover:bg-[#fef3e2] hover:text-[#7a4b12] disabled:opacity-50"
-                              >
-                                <Lock className="h-2.5 w-2.5 opacity-50 group-hover:opacity-100" />
-                                <span>{slot.label}</span>
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Bloquear faixa personalizada ou dia inteiro */}
-                      <form
-                        onSubmit={handleCreateManualBlock}
-                        className="mt-5 space-y-3 border-t border-[#eeebe6] pt-4"
-                      >
-                        <p className="flex items-center gap-1.5 text-xs font-bold text-[#1a2420]">
-                          <Lock className="h-3.5 w-3.5 text-[#2d4a3e]" />
-                          Ocupar período ou dia inteiro
-                        </p>
-
-                        <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-[#1a2420]">
-                          <input
-                            type="checkbox"
-                            checked={blockFullDay}
-                            onChange={(e) => setBlockFullDay(e.target.checked)}
-                            className="h-3.5 w-3.5 accent-[#2d4a3e]"
-                          />
-                          <span>Ocupar o dia inteiro ({selectedCalDate.split('-').reverse().join('/')})</span>
-                        </label>
-
-                        {!blockFullDay && (
-                          <div className="flex items-center gap-2 text-xs text-[#6b7b75]">
-                            <span>Das</span>
-                            <input
-                              type="time"
-                              required
-                              value={blockStartTime}
-                              onChange={(e) => setBlockStartTime(e.target.value)}
-                              className="psi-input px-2.5 py-1 text-xs"
-                            />
-                            <span>às</span>
-                            <input
-                              type="time"
-                              required
-                              value={blockEndTime}
-                              onChange={(e) => setBlockEndTime(e.target.value)}
-                              className="psi-input px-2.5 py-1 text-xs"
-                            />
-                          </div>
-                        )}
-
-                        <input
-                          type="text"
-                          value={blockReason}
-                          onChange={(e) => setBlockReason(e.target.value)}
-                          placeholder="Motivo interno opcional (ex: Compromisso pessoal, Supervisão)"
-                          maxLength={120}
-                          className="psi-input min-h-[38px] w-full px-3 text-xs"
-                        />
-
-                        <button
-                          type="submit"
-                          disabled={savingBlock}
-                          className="psi-btn-secondary w-full py-2 text-xs text-[#2d4a3e] disabled:opacity-50"
-                        >
-                          {savingBlock ? 'Atualizando agenda...' : 'Ocupar horário na agenda'}
-                        </button>
-                      </form>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  {sessions.map((s) => (
-                    <div
-                      key={s.id}
-                      className="psi-card flex flex-wrap items-center justify-between gap-4 p-5"
-                    >
-                      <div className="max-w-xl">
-                        <p className="font-editorial text-lg font-bold text-[#1a2420]">
-                          {s.patient.name}
-                        </p>
-                        <p className="mt-1 text-xs text-[#6b7b75]">
-                          {new Date(s.startsAt).toLocaleString('pt-BR')} • {s.durationMinutes} min •{' '}
-                          <strong className="text-[#1a2420]">{s.status}</strong> • Financeiro:{' '}
-                          {s.paymentTrackingStatus}
-                        </p>
-                        {s.preSessionCheckIn && (
-                          <div className="mt-2.5 rounded-[8px] bg-[#e8eeea] p-2.5 text-xs text-[#1e332a]">
-                            <strong>
-                              Check-in Pré-Sessão (Humor {s.preSessionCheckIn.moodScore}/5):
-                            </strong>{' '}
-                            {s.preSessionCheckIn.topTopics}
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="flex flex-wrap gap-2">
-                        {s.googleMeetUrl && (
-                          <a
-                            href={s.googleMeetUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="psi-btn-primary inline-flex items-center gap-1 px-3 py-2 text-xs"
-                          >
-                            <Video className="h-3.5 w-3.5" />
-                            Google Meet
-                          </a>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPatientFocus({ patientId: s.patient.id, subTab: 'brief' });
-                            setTab('patients');
-                          }}
-                          className="psi-btn-secondary inline-flex items-center gap-1 px-3 py-2 text-xs text-[#2d4a3e]"
-                        >
-                          <ClipboardCheck className="h-3.5 w-3.5" />
-                          Abrir paciente
-                        </button>
-                        {!s.receipt && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setPatientFocus({
-                                patientId: s.patient.id,
-                                subTab: 'docs',
-                                receiptSessionId: s.id,
-                              });
-                              setTab('patients');
-                            }}
-                            className="psi-btn-secondary inline-flex items-center gap-1 px-3 py-2 text-xs"
-                          >
-                            <FileText className="h-3.5 w-3.5" />
-                            Emitir Recibo
-                          </button>
-                        )}
-                        {s.status !== 'COMPLETED' && (
-                          <button
-                            type="button"
-                            onClick={() => handleCompleteSession(s.id)}
-                            className="rounded-[10px] bg-[#f0ede8] px-3 py-2 text-xs font-semibold text-[#1a2420] hover:bg-[#e4e0da]"
-                          >
-                            Concluir &amp; Pago
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          );
-        })()}
+        {/* TAB 1: AGENDA ESCALÁVEL (PRÓXIMO ATENDIMENTO + AGENDA CORRIDA + CALENDÁRIO) */}
+        {tab === 'sessions' && (
+          <PsychologistAgendaPanel
+            sessions={sessions}
+            scheduleBlocks={scheduleBlocks}
+            activeWeekdays={weeklyGrid.filter((d) => d.enabled).map((d) => d.dayOfWeek)}
+            selectedCalDate={selectedCalDate}
+            onSelectCalDate={setSelectedCalDate}
+            dayFreeSlots={dayFreeSlots}
+            blockStartTime={blockStartTime}
+            blockEndTime={blockEndTime}
+            blockFullDay={blockFullDay}
+            blockReason={blockReason}
+            savingBlock={savingBlock}
+            onChangeBlockStartTime={setBlockStartTime}
+            onChangeBlockEndTime={setBlockEndTime}
+            onChangeBlockFullDay={setBlockFullDay}
+            onChangeBlockReason={setBlockReason}
+            onQuickBlockSlot={handleQuickBlockSlot}
+            onCreateManualBlock={handleCreateManualBlock}
+            onDeleteBlock={handleDeleteBlock}
+            onCompleteSession={handleCompleteSession}
+            onOpenPatient={(patientId) => {
+              setPatientFocus({ patientId, subTab: 'brief' });
+              setTab('patients');
+            }}
+            onOpenReceipt={(patientId, sessionId) => {
+              setPatientFocus({ patientId, subTab: 'docs', receiptSessionId: sessionId });
+              setTab('patients');
+            }}
+            onOpenAvailability={() => setTab('availability')}
+          />
+        )}
 
         {/* TAB 2: CARTEIRA DE PACIENTES -> PASTA UNIFICADA POR PACIENTE */}
         {tab === 'patients' && (

@@ -58,6 +58,30 @@ const REC_TYPE_CHIPS: Array<{ label: string; type: 'BOOK' | 'VIDEO' | 'PODCAST' 
   { label: 'Ferramenta', type: 'TOOL' },
 ];
 
+const AGENDA_STATUS_LABELS: Record<string, string> = {
+  SCHEDULED: 'Agendada',
+  CONFIRMED: 'Confirmada',
+  COMPLETED: 'Concluída',
+  CANCELLED_BY_PATIENT: 'Cancelada',
+  CANCELLED_BY_PSYCHOLOGIST: 'Cancelada',
+  NO_SHOW: 'Falta',
+};
+
+function formatTimeOnly(iso: string) {
+  return new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+}
+
+function formatAgendaDayTitle(dateKey: string, todayKey: string, tomorrowKey: string) {
+  const formatted = new Date(`${dateKey}T12:00:00`).toLocaleDateString('pt-BR', {
+    weekday: 'short',
+    day: '2-digit',
+    month: 'short',
+  });
+  if (dateKey === todayKey) return `Hoje • ${formatted}`;
+  if (dateKey === tomorrowKey) return `Amanhã • ${formatted}`;
+  return formatted.charAt(0).toUpperCase() + formatted.slice(1);
+}
+
 export function PsychologistAgendaScreen({
   sessions,
   profile,
@@ -75,7 +99,12 @@ export function PsychologistAgendaScreen({
   onOpenPatientDocs?: (patientId: string) => void;
   onOpenAvailability?: () => void;
 }) {
-  const [viewMode, setViewMode] = useState<'calendar' | 'list'>('calendar');
+  const [viewMode, setViewMode] = useState<'timeline' | 'calendar'>('timeline');
+  const [periodFilter, setPeriodFilter] = useState<'TODAY' | 'WEEK' | 'UPCOMING' | 'HISTORY' | 'ALL'>(
+    'UPCOMING',
+  );
+  const [agendaSearch, setAgendaSearch] = useState('');
+  const [visibleCount, setVisibleCount] = useState(15);
   const [selectedCalDate, setSelectedCalDate] = useState(() => toLocalDateKey(new Date()));
   const [dayFreeSlots, setDayFreeSlots] = useState<
     Array<{ startsAt: string; endsAt: string; label: string }>
@@ -183,6 +212,68 @@ export function PsychologistAgendaScreen({
     }
   }
 
+  const nowMs = Date.now();
+  const todayDate = new Date();
+  const todayKey = toLocalDateKey(todayDate);
+  const tomorrowDate = new Date(todayDate);
+  tomorrowDate.setDate(todayDate.getDate() + 1);
+  const tomorrowKey = toLocalDateKey(tomorrowDate);
+  const sevenDaysEndMs = nowMs + 7 * 24 * 60 * 60 * 1000;
+
+  const nextUpSession = useMemo(() => {
+    const active = sessions
+      .filter((s) => {
+        if (s.status !== 'SCHEDULED' && s.status !== 'CONFIRMED') return false;
+        const endMs = new Date(s.startsAt).getTime() + (s.durationMinutes || 50) * 60 * 1000;
+        return endMs >= nowMs;
+      })
+      .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime());
+    return active[0] || null;
+  }, [sessions, nowMs]);
+
+  const isNextInProgress = Boolean(
+    nextUpSession && new Date(nextUpSession.startsAt).getTime() <= nowMs,
+  );
+
+  const filteredSessions = useMemo(() => {
+    const q = agendaSearch.trim().toLowerCase();
+    const list = sessions.filter((s) => {
+      if (q && !s.patient.name.toLowerCase().includes(q)) return false;
+      const startMs = new Date(s.startsAt).getTime();
+      const endMs = startMs + (s.durationMinutes || 50) * 60 * 1000;
+      const key = toLocalDateKey(new Date(s.startsAt));
+      const isCancelled = s.status.startsWith('CANCELLED');
+      const isActiveUpcoming =
+        (s.status === 'SCHEDULED' || s.status === 'CONFIRMED') && endMs >= nowMs;
+
+      if (periodFilter === 'TODAY') return key === todayKey && !isCancelled;
+      if (periodFilter === 'WEEK') return isActiveUpcoming && startMs <= sevenDaysEndMs;
+      if (periodFilter === 'UPCOMING') return isActiveUpcoming;
+      if (periodFilter === 'HISTORY') {
+        return s.status === 'COMPLETED' || s.status === 'NO_SHOW' || isCancelled || endMs < nowMs;
+      }
+      return true;
+    });
+    const ascending =
+      periodFilter === 'TODAY' || periodFilter === 'WEEK' || periodFilter === 'UPCOMING';
+    return [...list].sort((a, b) =>
+      ascending
+        ? new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime()
+        : new Date(b.startsAt).getTime() - new Date(a.startsAt).getTime(),
+    );
+  }, [sessions, agendaSearch, periodFilter, todayKey, nowMs, sevenDaysEndMs]);
+
+  const groupedByDay = useMemo(() => {
+    const map = new Map<string, SessionItem[]>();
+    for (const s of filteredSessions.slice(0, visibleCount)) {
+      const key = toLocalDateKey(new Date(s.startsAt));
+      const arr = map.get(key) || [];
+      arr.push(s);
+      map.set(key, arr);
+    }
+    return Array.from(map.entries());
+  }, [filteredSessions, visibleCount]);
+
   const activeWeekdays = useMemo(
     () =>
       profile?.availabilitySlots
@@ -194,7 +285,10 @@ export function PsychologistAgendaScreen({
   );
 
   const daySessions = useMemo(
-    () => sessions.filter((s) => toLocalDateKey(new Date(s.startsAt)) === selectedCalDate),
+    () =>
+      sessions
+        .filter((s) => toLocalDateKey(new Date(s.startsAt)) === selectedCalDate)
+        .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime()),
     [sessions, selectedCalDate],
   );
 
@@ -208,56 +302,67 @@ export function PsychologistAgendaScreen({
     [blocks, selectedCalDate],
   );
 
-  const renderSessionCard = (s: SessionItem) => (
-    <View key={s.id} style={[styles.card, CARD_SHADOW]}>
-      <View style={styles.rowBetween}>
-        <Text style={styles.cardTitle}>{s.patient.name}</Text>
-        <Text style={styles.pill}>{s.status}</Text>
-      </View>
-      <Text style={styles.smallText}>
-        {formatDateTime(s.startsAt)} • {s.durationMinutes} min •{' '}
-        {s.modality === 'IN_PERSON' ? 'Presencial' : 'Online'} • {formatBRL(s.priceCents)}
-      </Text>
-      {s.preSessionCheckIn ? (
-        <View style={styles.checkInBox}>
-          <Text style={styles.checkInLabel}>
-            Pauta pré-sessão (Humor {s.preSessionCheckIn.moodScore}/5):
-          </Text>
-          <Text style={styles.smallText}>{s.preSessionCheckIn.topTopics}</Text>
-        </View>
-      ) : null}
+  const renderCompactRow = (s: SessionItem) => {
+    const isCancelled = s.status.startsWith('CANCELLED');
+    const isCompleted = s.status === 'COMPLETED';
+    const canJoinMeet = Boolean(s.googleMeetUrl && !isCancelled && !isCompleted);
 
-      <View style={[styles.actionRow, { flexWrap: 'wrap' }]}>
-        {s.googleMeetUrl ? (
-          <TouchableOpacity
-            style={styles.smallPrimaryBtn}
-            onPress={() => Linking.openURL(s.googleMeetUrl!)}
-          >
-            <Text style={styles.smallPrimaryBtnText}>Meet</Text>
+    return (
+      <View key={s.id} style={styles.agendaRow}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <View style={styles.timeBadge}>
+            <Text style={styles.timeBadgeMain}>{formatTimeOnly(s.startsAt)}</Text>
+            <Text style={styles.timeBadgeSub}>{s.durationMinutes}m</Text>
+          </View>
+          <TouchableOpacity style={{ flex: 1 }} onPress={() => onOpenPatient(s.patient.id)}>
+            <Text style={styles.cardTitle} numberOfLines={1}>
+              {s.patient.name}
+            </Text>
+            <Text style={styles.smallText} numberOfLines={1}>
+              {AGENDA_STATUS_LABELS[s.status] || s.status} •{' '}
+              {s.modality === 'IN_PERSON' ? 'Presencial' : 'Online'}
+            </Text>
           </TouchableOpacity>
+          {canJoinMeet ? (
+            <TouchableOpacity
+              style={styles.smallPrimaryBtn}
+              onPress={() => Linking.openURL(s.googleMeetUrl!)}
+            >
+              <Text style={styles.smallPrimaryBtnText}>Meet</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+
+        {s.preSessionCheckIn ? (
+          <Text style={styles.compactPauta} numberOfLines={2}>
+            Pauta ({s.preSessionCheckIn.moodScore}/5): {s.preSessionCheckIn.topTopics}
+          </Text>
         ) : null}
-        <TouchableOpacity
-          style={styles.smallOutlineBtn}
-          onPress={() => onOpenPatient(s.patient.id)}
-        >
-          <Text style={styles.smallOutlineBtnText}>Abrir paciente</Text>
-        </TouchableOpacity>
-        {!s.receipt && !s.status.startsWith('CANCELLED') && onOpenPatientDocs ? (
+
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
           <TouchableOpacity
-            style={styles.softBtn}
-            onPress={() => onOpenPatientDocs(s.patient.id)}
+            style={styles.smallOutlineBtn}
+            onPress={() => onOpenPatient(s.patient.id)}
           >
-            <Text style={styles.softBtnText}>Recibo</Text>
+            <Text style={styles.smallOutlineBtnText}>Pasta</Text>
           </TouchableOpacity>
-        ) : null}
-        {s.status !== 'COMPLETED' && !s.status.startsWith('CANCELLED') && (
-          <TouchableOpacity style={styles.softBtn} onPress={() => handleComplete(s.id)}>
-            <Text style={styles.softBtnText}>Concluir</Text>
-          </TouchableOpacity>
-        )}
+          {!s.receipt && !isCancelled && onOpenPatientDocs ? (
+            <TouchableOpacity
+              style={styles.softBtn}
+              onPress={() => onOpenPatientDocs(s.patient.id)}
+            >
+              <Text style={styles.softBtnText}>Recibo</Text>
+            </TouchableOpacity>
+          ) : null}
+          {!isCompleted && !isCancelled && (
+            <TouchableOpacity style={styles.softBtn} onPress={() => handleComplete(s.id)}>
+              <Text style={styles.softBtnText}>Concluir</Text>
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
-    </View>
-  );
+    );
+  };
 
   return (
     <>
@@ -266,8 +371,62 @@ export function PsychologistAgendaScreen({
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleFullRefresh} />}
         showsVerticalScrollIndicator={false}
       >
-        {/* Toggle Visão Calendário / Lista + Grade semanal */}
-        <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+        {/* DESTAQUE FIXO: PRÓXIMO ATENDIMENTO (1 toque pro Meet!) */}
+        {nextUpSession && (
+          <View style={styles.nextHeroCard}>
+            <View style={styles.rowBetween}>
+              <Text style={styles.nextHeroKicker}>
+                {isNextInProgress ? 'EM ANDAMENTO AGORA' : 'PRÓXIMO ATENDIMENTO'}
+              </Text>
+              <Text style={styles.nextHeroTime}>
+                {formatAgendaDayTitle(
+                  toLocalDateKey(new Date(nextUpSession.startsAt)),
+                  todayKey,
+                  tomorrowKey,
+                )}{' '}
+                • {formatTimeOnly(nextUpSession.startsAt)}
+              </Text>
+            </View>
+            <Text style={styles.nextHeroName}>{nextUpSession.patient.name}</Text>
+            <Text style={styles.nextHeroMeta}>
+              {nextUpSession.durationMinutes} min •{' '}
+              {nextUpSession.modality === 'IN_PERSON' ? 'Presencial' : 'Online (Google Meet)'}
+            </Text>
+            {nextUpSession.preSessionCheckIn ? (
+              <Text style={styles.nextHeroPauta} numberOfLines={2}>
+                Pauta: “{nextUpSession.preSessionCheckIn.topTopics}”
+              </Text>
+            ) : null}
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+              {nextUpSession.googleMeetUrl ? (
+                <TouchableOpacity
+                  style={[styles.nextHeroBtnPrimary, { flex: 1 }]}
+                  onPress={() => Linking.openURL(nextUpSession.googleMeetUrl!)}
+                >
+                  <Ionicons name="videocam" size={16} color={COLORS.primary} />
+                  <Text style={styles.nextHeroBtnPrimaryText}>Entrar no Meet</Text>
+                </TouchableOpacity>
+              ) : null}
+              <TouchableOpacity
+                style={styles.nextHeroBtnGhost}
+                onPress={() => onOpenPatient(nextUpSession.patient.id)}
+              >
+                <Text style={styles.nextHeroBtnGhostText}>Resumo</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
+        {/* Toggle Agenda Corrida / Calendário + Grade semanal */}
+        <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+          <TouchableOpacity
+            style={[styles.filterChip, viewMode === 'timeline' && styles.filterChipActive]}
+            onPress={() => setViewMode('timeline')}
+          >
+            <Text style={[styles.filterChipText, viewMode === 'timeline' && { color: COLORS.white }]}>
+              Agenda Corrida
+            </Text>
+          </TouchableOpacity>
           <TouchableOpacity
             style={[styles.filterChip, viewMode === 'calendar' && styles.filterChipActive]}
             onPress={() => setViewMode('calendar')}
@@ -276,25 +435,96 @@ export function PsychologistAgendaScreen({
               Calendário
             </Text>
           </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.filterChip, viewMode === 'list' && styles.filterChipActive]}
-            onPress={() => setViewMode('list')}
-          >
-            <Text style={[styles.filterChipText, viewMode === 'list' && { color: COLORS.white }]}>
-              Lista ({sessions.length})
-            </Text>
-          </TouchableOpacity>
           {onOpenAvailability ? (
             <TouchableOpacity
               style={[styles.filterChip, { marginLeft: 'auto' }]}
               onPress={onOpenAvailability}
             >
-              <Text style={[styles.filterChipText, { color: COLORS.primary }]}>Grade semanal</Text>
+              <Text style={[styles.filterChipText, { color: COLORS.primary }]}>Grade</Text>
             </TouchableOpacity>
           ) : null}
         </View>
 
-        {viewMode === 'calendar' ? (
+        {viewMode === 'timeline' ? (
+          <>
+            <View style={styles.searchWrap}>
+              <Ionicons name="search" size={16} color={COLORS.subtle} />
+              <TextInput
+                style={styles.searchInput}
+                value={agendaSearch}
+                onChangeText={(v) => {
+                  setAgendaSearch(v);
+                  setVisibleCount(15);
+                }}
+                placeholder="Filtrar consultas por paciente..."
+                placeholderTextColor={COLORS.subtle}
+              />
+            </View>
+
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: 6 }}
+            >
+              {(
+                [
+                  { id: 'TODAY', label: 'Hoje' },
+                  { id: 'WEEK', label: '7 dias' },
+                  { id: 'UPCOMING', label: 'Próximas' },
+                  { id: 'HISTORY', label: 'Histórico' },
+                  { id: 'ALL', label: `Todas (${sessions.length})` },
+                ] as const
+              ).map((f) => (
+                <TouchableOpacity
+                  key={f.id}
+                  style={[styles.filterChip, periodFilter === f.id && styles.filterChipActive]}
+                  onPress={() => {
+                    setPeriodFilter(f.id);
+                    setVisibleCount(15);
+                  }}
+                >
+                  <Text
+                    style={[
+                      styles.filterChipText,
+                      periodFilter === f.id && { color: COLORS.white },
+                    ]}
+                  >
+                    {f.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+
+            {groupedByDay.length === 0 ? (
+              <View style={styles.emptyCard}>
+                <Text style={styles.smallText}>Nenhuma consulta neste filtro.</Text>
+              </View>
+            ) : (
+              groupedByDay.map(([dateKey, items]) => (
+                <View key={dateKey} style={[styles.card, CARD_SHADOW, { padding: 0, overflow: 'hidden' }]}>
+                  <View style={styles.dayGroupHeader}>
+                    <Text style={styles.dayGroupTitle}>
+                      {formatAgendaDayTitle(dateKey, todayKey, tomorrowKey)}
+                    </Text>
+                    <Text style={styles.pill}>{items.length}</Text>
+                  </View>
+                  {items.map((s) => renderCompactRow(s))}
+                </View>
+              ))
+            )}
+
+            {filteredSessions.length > visibleCount && (
+              <TouchableOpacity
+                style={styles.outlineBtn}
+                onPress={() => setVisibleCount((c) => c + 15)}
+              >
+                <Text style={styles.outlineBtnText}>
+                  Carregar mais ({filteredSessions.length - visibleCount} restante(s))
+                </Text>
+              </TouchableOpacity>
+            )}
+          </>
+        ) : (
           <>
             <MobileSessionsCalendar
               sessions={sessions.map((s) => ({
@@ -309,10 +539,10 @@ export function PsychologistAgendaScreen({
               activeWeekdays={activeWeekdays}
             />
 
-            <View style={[styles.card, CARD_SHADOW]}>
-              <View style={styles.rowBetween}>
-                <Text style={styles.cardTitle}>
-                  Agenda em {selectedCalDate.split('-').reverse().join('/')}
+            <View style={[styles.card, CARD_SHADOW, { padding: 0, overflow: 'hidden' }]}>
+              <View style={styles.dayGroupHeader}>
+                <Text style={styles.dayGroupTitle}>
+                  {formatAgendaDayTitle(selectedCalDate, todayKey, tomorrowKey)}
                 </Text>
                 <TouchableOpacity
                   style={styles.smallOutlineBtn}
@@ -326,44 +556,39 @@ export function PsychologistAgendaScreen({
               </View>
 
               {daySessions.length === 0 ? (
-                <Text style={[styles.smallText, { marginTop: 8 }]}>
+                <Text style={[styles.smallText, { padding: 16, textAlign: 'center' }]}>
                   Nenhuma sessão marcada neste dia.
                 </Text>
               ) : (
-                <View style={{ gap: 10, marginTop: 10 }}>
-                  {daySessions.map((s) => renderSessionCard(s))}
-                </View>
+                daySessions.map((s) => renderCompactRow(s))
               )}
 
-              {dayBlocks.length > 0 && (
-                <View style={{ gap: 6, marginTop: 12 }}>
-                  <Text style={styles.sectionLabel}>Bloqueios neste dia ({dayBlocks.length})</Text>
-                  {dayBlocks.map((b) => (
-                    <View key={b.id} style={styles.blockItemRow}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.blockTitle}>{b.reason || 'Horário bloqueado'}</Text>
-                        <Text style={styles.smallText}>
-                          {formatDateTime(b.startsAt)} – {formatDateTime(b.endsAt).split(' ')[1] || ''}
-                        </Text>
+              <View style={{ padding: 14, borderTopWidth: 1, borderTopColor: COLORS.borderSoft }}>
+                {dayBlocks.length > 0 && (
+                  <View style={{ gap: 6, marginBottom: 12 }}>
+                    <Text style={styles.sectionLabel}>Bloqueios neste dia ({dayBlocks.length})</Text>
+                    {dayBlocks.map((b) => (
+                      <View key={b.id} style={styles.blockItemRow}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.blockTitle}>{b.reason || 'Horário bloqueado'}</Text>
+                          <Text style={styles.smallText}>
+                            {formatTimeOnly(b.startsAt)} – {formatTimeOnly(b.endsAt)}
+                          </Text>
+                        </View>
+                        <TouchableOpacity
+                          style={styles.dangerOutlineBtn}
+                          onPress={() => handleDeleteBlock(b.id)}
+                        >
+                          <Text style={styles.dangerOutlineText}>Liberar</Text>
+                        </TouchableOpacity>
                       </View>
-                      <TouchableOpacity
-                        style={styles.dangerOutlineBtn}
-                        onPress={() => handleDeleteBlock(b.id)}
-                      >
-                        <Text style={styles.dangerOutlineText}>Liberar</Text>
-                      </TouchableOpacity>
-                    </View>
-                  ))}
-                </View>
-              )}
+                    ))}
+                  </View>
+                )}
 
-              {/* Horários livres para pacientes neste dia — 1 toque para ocupar */}
-              <View style={{ marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: COLORS.borderSoft }}>
                 <Text style={styles.sectionLabel}>Horários livres (toque para ocupar)</Text>
                 {dayFreeSlots.length === 0 ? (
-                  <Text style={styles.smallText}>
-                    Sem janelas livres restantes neste dia.
-                  </Text>
+                  <Text style={styles.smallText}>Sem janelas livres restantes neste dia.</Text>
                 ) : (
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
                     {dayFreeSlots.map((slot) => (
@@ -380,51 +605,6 @@ export function PsychologistAgendaScreen({
                 )}
               </View>
             </View>
-          </>
-        ) : (
-          <>
-            <TouchableOpacity
-              style={styles.outlineBtn}
-              onPress={() => {
-                setBlockDate(toLocalDateKey(new Date()));
-                setBlockModalOpen(true);
-              }}
-            >
-              <Text style={styles.outlineBtnText}>Ocupar / Bloquear horário na agenda</Text>
-            </TouchableOpacity>
-
-            {blocks.length > 0 && (
-              <View style={[styles.card, CARD_SHADOW]}>
-                <Text style={styles.sectionLabel}>Bloqueios ativos ({blocks.length})</Text>
-                <View style={{ gap: 8, marginTop: 6 }}>
-                  {blocks.map((b) => (
-                    <View key={b.id} style={styles.blockItemRow}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.blockTitle}>{b.reason || 'Horário bloqueado'}</Text>
-                        <Text style={styles.smallText}>
-                          {formatDateTime(b.startsAt)} até{' '}
-                          {formatDateTime(b.endsAt).split(' ')[1] || formatDateTime(b.endsAt)}
-                        </Text>
-                      </View>
-                      <TouchableOpacity
-                        style={styles.dangerOutlineBtn}
-                        onPress={() => handleDeleteBlock(b.id)}
-                      >
-                        <Text style={styles.dangerOutlineText}>Liberar</Text>
-                      </TouchableOpacity>
-                    </View>
-                  ))}
-                </View>
-              </View>
-            )}
-
-            {sessions.length === 0 ? (
-              <View style={styles.emptyCard}>
-                <Text style={styles.smallText}>Nenhuma sessão agendada ainda.</Text>
-              </View>
-            ) : (
-              sessions.map((s) => renderSessionCard(s))
-            )}
           </>
         )}
       </ScrollView>
@@ -2348,5 +2528,75 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 24,
     padding: 20,
     paddingBottom: 28,
+  },
+  nextHeroCard: {
+    backgroundColor: COLORS.primary,
+    borderRadius: 18,
+    padding: 16,
+  },
+  nextHeroKicker: { fontSize: 10, fontWeight: '800', color: COLORS.sageSoft, letterSpacing: 0.6 },
+  nextHeroTime: { fontSize: 11, fontWeight: '700', color: COLORS.white },
+  nextHeroName: { fontSize: 19, fontWeight: '800', color: COLORS.white, marginTop: 4 },
+  nextHeroMeta: { fontSize: 12, color: COLORS.sageSoft, marginTop: 2 },
+  nextHeroPauta: { fontSize: 12, color: COLORS.white, fontStyle: 'italic', marginTop: 6 },
+  nextHeroBtnPrimary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: COLORS.white,
+    borderRadius: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+  },
+  nextHeroBtnPrimaryText: { color: COLORS.primary, fontSize: 13, fontWeight: '800' },
+  nextHeroBtnGhost: {
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.4)',
+    borderRadius: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    justifyContent: 'center',
+  },
+  nextHeroBtnGhostText: { color: COLORS.white, fontSize: 12, fontWeight: '700' },
+  dayGroupHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: COLORS.bgSoft,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.borderSoft,
+  },
+  dayGroupTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: COLORS.primary,
+    textTransform: 'uppercase',
+  },
+  agendaRow: {
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.borderSoft,
+  },
+  timeBadge: {
+    backgroundColor: COLORS.sageSoft,
+    borderRadius: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    alignItems: 'center',
+  },
+  timeBadgeMain: { fontSize: 12, fontWeight: '800', color: COLORS.primaryDark },
+  timeBadgeSub: { fontSize: 10, fontWeight: '600', color: COLORS.muted },
+  compactPauta: {
+    marginTop: 6,
+    fontSize: 12,
+    color: COLORS.primary,
+    backgroundColor: COLORS.sageSoft,
+    borderRadius: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
   },
 });
