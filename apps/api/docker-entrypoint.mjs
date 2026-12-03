@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PrismaClient } from '@prisma/client';
@@ -43,8 +44,17 @@ async function main() {
 
   await maybeSeedDemo();
 
-  console.log('[boot] Iniciando Psicolaria API...');
-  const child = spawn('node', [path.join(apiDir, 'dist', 'main.js')], {
+  const candidates = [
+    path.join(apiDir, 'dist', 'src', 'main.js'),
+    path.join(apiDir, 'dist', 'main.js'),
+  ];
+  const entry = candidates.find((p) => fs.existsSync(p));
+  if (!entry) {
+    throw new Error(`Build da API não encontrado em: ${candidates.join(', ')}`);
+  }
+
+  console.log(`[boot] Iniciando Psicolaria API (${path.relative(apiDir, entry)})...`);
+  const child = spawn('node', [entry], {
     cwd: apiDir,
     stdio: 'inherit',
     env: process.env,
