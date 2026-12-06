@@ -10,6 +10,8 @@ import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { OAuthPurpose, RelationshipOrigin, User, UserRole } from '@prisma/client';
 import {
+  AdminResetPasswordInput,
+  ChangePasswordInput,
   CompleteGoogleOnboardingInput,
   LoginInput,
   RegisterInput,
@@ -51,6 +53,17 @@ export class AuthService {
       this.config.get<string>('GOOGLE_CLIENT_ID') &&
         this.config.get<string>('GOOGLE_CLIENT_SECRET'),
     );
+  }
+
+  private resolveGoogleCallbackUrl(): string {
+    const explicit = this.config.get<string>('GOOGLE_CALLBACK_URL')?.trim();
+    if (explicit) return explicit;
+    const apiBase = (
+      this.config.get<string>('RENDER_EXTERNAL_URL') ||
+      this.config.get<string>('PUBLIC_API_URL') ||
+      'http://localhost:3333'
+    ).replace(/\/+$/, '');
+    return `${apiBase}/api/v1/auth/google/callback`;
   }
 
   private slugify(name: string): string {
@@ -360,7 +373,7 @@ export class AuthService {
     const oauth2Client = new google.auth.OAuth2(
       this.config.get<string>('GOOGLE_CLIENT_ID'),
       this.config.get<string>('GOOGLE_CLIENT_SECRET'),
-      this.config.get<string>('GOOGLE_CALLBACK_URL'),
+      this.resolveGoogleCallbackUrl(),
     );
 
     const url = oauth2Client.generateAuthUrl({
@@ -379,7 +392,12 @@ export class AuthService {
     code: string,
     state: string,
     meta: { ip?: string; userAgent?: string },
-  ): Promise<{ bundle: AuthTokenBundle; clientType: string }> {
+  ): Promise<{
+    bundle: AuthTokenBundle;
+    clientType: string;
+    roleHint: UserRole | null;
+    inviteCode: string | null;
+  }> {
     if (!this.isGoogleConfigured()) {
       throw new BadRequestException('Google OAuth não configurado.');
     }
@@ -403,7 +421,7 @@ export class AuthService {
     const oauth2Client = new google.auth.OAuth2(
       this.config.get<string>('GOOGLE_CLIENT_ID'),
       this.config.get<string>('GOOGLE_CLIENT_SECRET'),
-      this.config.get<string>('GOOGLE_CALLBACK_URL'),
+      this.resolveGoogleCallbackUrl(),
     );
 
     const { tokens } = await oauth2Client.getToken({ code, codeVerifier });
@@ -488,7 +506,12 @@ export class AuthService {
     });
 
     const bundle = await this.issueTokens(user, meta);
-    return { bundle, clientType: pkceRecord.clientType };
+    return {
+      bundle,
+      clientType: pkceRecord.clientType,
+      roleHint: pkceRecord.roleHint ?? null,
+      inviteCode: pkceRecord.inviteCode ?? null,
+    };
   }
 
   async completeGoogleOnboarding(
@@ -725,6 +748,123 @@ export class AuthService {
       message: hasLegalRetention
         ? 'Sua conta foi anonimizada e desconectada. Registros clínicos obrigatórios permanecem em retenção legal bloqueada (CFP nº 01/2009 / LGPD Art. 16).'
         : 'Sua conta foi anonimizada e desconectada com sucesso.',
+    };
+  }
+
+  async changePassword(userId: string, input: ChangePasswordInput, ip?: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, role: true, passwordHash: true, isActive: true, deletedAt: true },
+    });
+    if (!user || !user.isActive || user.deletedAt) {
+      throw new UnauthorizedException('Conta indisponível.');
+    }
+
+    if (user.passwordHash) {
+      if (!input.currentPassword) {
+        throw new BadRequestException('Informe sua senha atual para alterá-la.');
+      }
+      const valid = await argon2.verify(user.passwordHash, input.currentPassword);
+      if (!valid) {
+        throw new UnauthorizedException('Senha atual incorreta.');
+      }
+      if (input.currentPassword === input.newPassword) {
+        throw new BadRequestException('A nova senha deve ser diferente da senha atual.');
+      }
+    }
+
+    const newHash = await argon2.hash(input.newPassword, {
+      type: argon2.argon2id,
+      memoryCost: 65536,
+      timeCost: 3,
+      parallelism: 1,
+    });
+
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: user.id },
+        data: { passwordHash: newHash },
+      }),
+      this.prisma.refreshSession.updateMany({
+        where: { userId: user.id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      }),
+    ]);
+
+    await this.audit.log({
+      actorUserId: user.id,
+      actorRole: user.role,
+      action: 'AUTH_PASSWORD_CHANGED',
+      resourceType: 'User',
+      resourceId: user.id,
+      ip,
+    });
+
+    return { changed: true, message: 'Senha alterada com sucesso! Outras sessões foram encerradas.' };
+  }
+
+  async adminResetPassword(
+    adminUserId: string,
+    input: AdminResetPasswordInput,
+    ip?: string,
+  ) {
+    const target = await this.prisma.user.findUnique({
+      where: { email: input.email },
+      select: { id: true, name: true, email: true, role: true, isActive: true, deletedAt: true },
+    });
+    if (!target || !target.isActive || target.deletedAt) {
+      throw new NotFoundException('Usuário ativo não encontrado com este e-mail.');
+    }
+    if (target.role === UserRole.ADMIN && target.id !== adminUserId) {
+      throw new ForbiddenException('Não é permitido redefinir senha de outro administrador.');
+    }
+
+    const tokenA = this.encryption
+      .generateSecureToken(4)
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '')
+      .slice(0, 4);
+    const tokenB = this.encryption
+      .generateSecureToken(4)
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '')
+      .slice(0, 4);
+    const temporaryPassword = `Psi-${tokenA || 'A9K2'}-${tokenB || 'm4x7'}9`;
+
+    const passwordHash = await argon2.hash(temporaryPassword, {
+      type: argon2.argon2id,
+      memoryCost: 65536,
+      timeCost: 3,
+      parallelism: 1,
+    });
+
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: target.id },
+        data: { passwordHash },
+      }),
+      this.prisma.refreshSession.updateMany({
+        where: { userId: target.id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      }),
+    ]);
+
+    await this.audit.log({
+      actorUserId: adminUserId,
+      actorRole: UserRole.ADMIN,
+      action: 'ADMIN_PASSWORD_RESET',
+      resourceType: 'User',
+      resourceId: target.id,
+      ip,
+    });
+
+    return {
+      userId: target.id,
+      name: target.name,
+      email: target.email,
+      temporaryPassword,
+      message:
+        'Senha temporária gerada e sessões anteriores revogadas. Envie em privado e oriente a pessoa a alterar em Minha Conta.',
     };
   }
 

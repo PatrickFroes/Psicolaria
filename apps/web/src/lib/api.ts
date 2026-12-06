@@ -2,7 +2,7 @@ export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3333/api/v1';
 
 export const WS_BASE_URL =
-  process.env.NEXT_PUBLIC_WS_URL || 'http://localhost:3333';
+  process.env.NEXT_PUBLIC_WS_URL || API_BASE_URL.replace(/\/api\/v1\/?$/, '');
 
 let accessTokenMemory: string | null = null;
 
@@ -67,7 +67,7 @@ export async function apiFetch<T>(
     });
   } catch {
     throw new ApiError(
-      'Não foi possível conectar à API da Psicolaria (porta 3333). Inicie o backend com "npm run dev:api".',
+      'Conexão temporariamente instável ou servidor iniciando — aguarde alguns segundos e tente novamente.',
       0,
     );
   }
@@ -100,7 +100,11 @@ export async function apiFetch<T>(
   return (await res.text()) as unknown as T;
 }
 
-export async function downloadAuthenticatedBlob(path: string, filename: string) {
+export async function downloadAuthenticatedBlob(
+  path: string,
+  filename: string,
+  retryOn401 = true,
+): Promise<void> {
   const headers = new Headers();
   if (accessTokenMemory) {
     headers.set('Authorization', `Bearer ${accessTokenMemory}`);
@@ -109,6 +113,12 @@ export async function downloadAuthenticatedBlob(path: string, filename: string) 
     headers,
     credentials: 'include',
   });
+  if (res.status === 401 && retryOn401) {
+    const refreshed = await tryRefreshAccessToken();
+    if (refreshed) {
+      return downloadAuthenticatedBlob(path, filename, false);
+    }
+  }
   if (!res.ok) throw new ApiError('Não foi possível baixar o arquivo.', res.status);
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);

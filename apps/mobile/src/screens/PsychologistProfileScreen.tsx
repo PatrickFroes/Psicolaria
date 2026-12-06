@@ -48,6 +48,7 @@ export function PsychologistProfileScreen({
   const [clinicAddress, setClinicAddress] = useState('');
   const [avatarUrl, setAvatarUrl] = useState('');
   const [introVideoUrl, setIntroVideoUrl] = useState('');
+  const [defaultMeetingUrl, setDefaultMeetingUrl] = useState('');
   const [responseHoursText, setResponseHoursText] = useState('Seg a Sex, das 9h às 19h');
   const [modalities, setModalities] = useState<('ONLINE' | 'IN_PERSON')[]>(['ONLINE']);
   const [priceInput, setPriceInput] = useState('180,00');
@@ -86,6 +87,7 @@ export function PsychologistProfileScreen({
     setClinicAddress(profile.clinicAddress || '');
     setAvatarUrl(profile.avatarUrl || '');
     setIntroVideoUrl(profile.introVideoUrl || '');
+    setDefaultMeetingUrl(profile.defaultMeetingUrl || '');
     setResponseHoursText(profile.responseHoursText || 'Seg a Sex, das 9h às 19h');
     setModalities(profile.modalities?.length ? profile.modalities : ['ONLINE']);
     setPriceInput(centsToInput(profile.sessionPriceCents));
@@ -219,6 +221,7 @@ export function PsychologistProfileScreen({
           clinicAddress: clinicAddress.trim(),
           avatarUrl: avatarUrl.trim(),
           introVideoUrl: introVideoUrl.trim(),
+          defaultMeetingUrl: defaultMeetingUrl.trim(),
           responseHoursText: responseHoursText.trim() || undefined,
           modalities,
           sessionPriceCents: inputToCents(priceInput),
@@ -314,11 +317,24 @@ export function PsychologistProfileScreen({
           </View>
         </View>
 
-        {profile?.slug ? (
+        {profile?.slug && profile?.crpStatus === 'VERIFIED' ? (
           <TouchableOpacity style={[styles.outlineBtn, { marginTop: 12 }]} onPress={handleSharePublicLink}>
             <Text style={styles.outlineBtnText}>Compartilhar Página Pública (/p/{profile.slug})</Text>
           </TouchableOpacity>
         ) : null}
+
+        <Text style={[styles.label, { marginTop: 12 }]}>
+          Link padrão da sala online (Meet, Zoom, Teams)
+        </Text>
+        <TextInput
+          style={styles.input}
+          autoCapitalize="none"
+          keyboardType="url"
+          value={defaultMeetingUrl}
+          onChangeText={setDefaultMeetingUrl}
+          placeholder="https://meet.google.com/abc-defg-hij"
+          placeholderTextColor={COLORS.subtle}
+        />
       </View>
 
       {/* Valores, Duração & Modalidades */}

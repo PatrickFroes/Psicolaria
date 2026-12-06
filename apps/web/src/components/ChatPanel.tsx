@@ -54,6 +54,7 @@ export function ChatPanel({
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
   const socketRef = useRef<Socket | null>(null);
   const activeIdRef = useRef<string | null>(null);
   activeIdRef.current = activeId;
@@ -127,6 +128,7 @@ export function ChatPanel({
     e.preventDefault();
     if (!activeId || !draft.trim()) return;
     setSending(true);
+    setSendError(null);
     try {
       const msg = await apiFetch<ChatMessage>(`/messaging/conversations/${activeId}/messages`, {
         method: 'POST',
@@ -135,6 +137,8 @@ export function ChatPanel({
       setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
       setDraft('');
       loadConversations();
+    } catch {
+      setSendError('Não foi possível enviar a mensagem agora. Verifique sua conexão e tente novamente.');
     } finally {
       setSending(false);
     }
@@ -308,6 +312,15 @@ export function ChatPanel({
                   );
                 })}
               </div>
+
+              {sendError && (
+                <div
+                  role="alert"
+                  className="mx-3 mt-2 rounded-[8px] border border-[#c0392b]/20 bg-[#fdecea] px-3 py-2 text-xs text-[#7a3434]"
+                >
+                  {sendError}
+                </div>
+              )}
 
               <form onSubmit={handleSend} className="flex min-w-0 items-center gap-2 border-t border-[#eeebe6] p-3">
                 <input

@@ -12,7 +12,12 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Throttle } from '@nestjs/throttler';
+import { UserRole } from '@prisma/client';
 import {
+  AdminResetPasswordInput,
+  adminResetPasswordSchema,
+  ChangePasswordInput,
+  changePasswordSchema,
   CompleteGoogleOnboardingInput,
   completeGoogleOnboardingSchema,
   LoginInput,
@@ -25,6 +30,7 @@ import {
 import { Request, Response } from 'express';
 import { Public } from '../../common/decorators/public.decorator';
 import { AuthenticatedUser, CurrentUser } from '../../common/decorators/current-user.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { AuthService } from './auth.service';
 
@@ -56,7 +62,7 @@ export class AuthController {
   }
 
   @Public()
-  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
   @Post('register')
   async register(
     @Body(new ZodValidationPipe(registerSchema)) body: RegisterInput,
@@ -72,7 +78,7 @@ export class AuthController {
   }
 
   @Public()
-  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
   @HttpCode(HttpStatus.OK)
   @Post('login')
   async login(
@@ -155,35 +161,53 @@ export class AuthController {
   @Public()
   @Get('google/callback')
   async googleCallback(
-    @Query('code') code: string,
-    @Query('state') state: string,
+    @Query('code') code: string | undefined,
+    @Query('state') state: string | undefined,
+    @Query('error') oauthError: string | undefined,
     @Req() req: Request,
     @Res() res: Response,
   ) {
-    const { bundle, clientType } = await this.authService.handleGoogleCallback(code, state, {
-      ip: req.ip,
-      userAgent: req.headers['user-agent'],
-    });
+    const webUrl = (this.config.get<string>('WEB_URL') || 'http://localhost:3000').replace(
+      /\/+$/,
+      '',
+    );
 
-    this.setRefreshCookie(res, bundle.refreshToken);
-
-    if (clientType === 'MOBILE') {
-      const mobileScheme =
-        this.config.get<string>('MOBILE_REDIRECT_SCHEME') || 'psicolaria://auth/callback';
-      const url = new URL(mobileScheme);
-      url.searchParams.set('accessToken', bundle.accessToken);
-      url.searchParams.set('refreshToken', bundle.refreshToken);
-      url.searchParams.set('onboardingComplete', String(bundle.user.onboardingComplete));
-      res.redirect(url.toString());
+    if (oauthError || !code || !state) {
+      res.redirect(`${webUrl}/login?oauthError=${encodeURIComponent(oauthError || 'cancelled')}`);
       return;
     }
 
-    const webUrl = this.config.get<string>('WEB_URL') || 'http://localhost:3000';
-    // Redireciona usando fragment (#) para que o accessToken nunca vá em logs de servidor/referrer
-    const redirect = `${webUrl}/auth/callback#accessToken=${encodeURIComponent(
-      bundle.accessToken,
-    )}&onboardingComplete=${bundle.user.onboardingComplete}`;
-    res.redirect(redirect);
+    try {
+      const { bundle, clientType, roleHint, inviteCode } =
+        await this.authService.handleGoogleCallback(code, state, {
+          ip: req.ip,
+          userAgent: req.headers['user-agent'],
+        });
+
+      this.setRefreshCookie(res, bundle.refreshToken);
+
+      if (clientType === 'MOBILE') {
+        const mobileScheme =
+          this.config.get<string>('MOBILE_REDIRECT_SCHEME') || 'psicolaria://auth/callback';
+        const url = new URL(mobileScheme);
+        url.searchParams.set('accessToken', bundle.accessToken);
+        url.searchParams.set('refreshToken', bundle.refreshToken);
+        url.searchParams.set('onboardingComplete', String(bundle.user.onboardingComplete));
+        res.redirect(url.toString());
+        return;
+      }
+
+      // Redireciona usando fragment (#) para que o accessToken nunca vá em logs de servidor/referrer
+      const frag = new URLSearchParams({
+        accessToken: bundle.accessToken,
+        onboardingComplete: String(bundle.user.onboardingComplete),
+      });
+      if (roleHint) frag.set('roleHint', roleHint);
+      if (inviteCode) frag.set('inviteCode', inviteCode);
+      res.redirect(`${webUrl}/auth/callback#${frag.toString()}`);
+    } catch {
+      res.redirect(`${webUrl}/login?oauthError=failed`);
+    }
   }
 
   @Post('google/complete-onboarding')
@@ -199,6 +223,27 @@ export class AuthController {
   @Get('me')
   async me(@CurrentUser() user: AuthenticatedUser) {
     return this.authService.getMe(user.sub);
+  }
+
+  @HttpCode(HttpStatus.OK)
+  @Post('change-password')
+  async changePassword(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe(changePasswordSchema)) body: ChangePasswordInput,
+    @Req() req: Request,
+  ) {
+    return this.authService.changePassword(user.sub, body, req.ip);
+  }
+
+  @Roles(UserRole.ADMIN)
+  @HttpCode(HttpStatus.OK)
+  @Post('admin/reset-password')
+  async adminResetPassword(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe(adminResetPasswordSchema)) body: AdminResetPasswordInput,
+    @Req() req: Request,
+  ) {
+    return this.authService.adminResetPassword(user.sub, body, req.ip);
   }
 
   @Delete('account')

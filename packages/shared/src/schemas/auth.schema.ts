@@ -76,7 +76,22 @@ export const completeGoogleOnboardingSchema = z
   })
   .strict();
 
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, 'Informe sua senha atual.').max(128).optional(),
+    newPassword: strongPasswordSchema,
+  })
+  .strict();
+
+export const adminResetPasswordSchema = z
+  .object({
+    email: z.string().trim().toLowerCase().email('Informe um e-mail válido.').max(180),
+  })
+  .strict();
+
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type RefreshTokenInput = z.infer<typeof refreshTokenSchema>;
 export type CompleteGoogleOnboardingInput = z.infer<typeof completeGoogleOnboardingSchema>;
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
+export type AdminResetPasswordInput = z.infer<typeof adminResetPasswordSchema>;

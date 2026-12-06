@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import React, { useEffect, useState } from 'react';
 import { BookOpen, Calendar, Eye, EyeOff, Lock, Mail, MessageSquare, ShieldCheck, User } from 'lucide-react';
 import { BrandLogo } from '@/components/Navbar';
+import { NativeModal } from '@/components/NativeModal';
 import { ApiError, apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 
@@ -48,6 +49,7 @@ export default function CadastroPage() {
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [googleConfigured, setGoogleConfigured] = useState(false);
+  const [termsModalOpen, setTermsModalOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -348,8 +350,23 @@ export default function CadastroPage() {
                 className="mt-0.5 h-4 w-4 shrink-0 accent-[#2d4a3e]"
               />
               <span>
-                Li e concordo com os <strong className="text-[#1e332a]">Termos de uso</strong> e a{' '}
-                <strong className="text-[#1e332a]">Política de privacidade (LGPD)</strong>.
+                Li e concordo com os{' '}
+                <button
+                  type="button"
+                  onClick={() => setTermsModalOpen(true)}
+                  className="font-bold text-[#1e332a] underline underline-offset-2 hover:text-[#2d4a3e]"
+                >
+                  Termos de uso
+                </button>{' '}
+                e a{' '}
+                <button
+                  type="button"
+                  onClick={() => setTermsModalOpen(true)}
+                  className="font-bold text-[#1e332a] underline underline-offset-2 hover:text-[#2d4a3e]"
+                >
+                  Política de privacidade (LGPD)
+                </button>
+                .
               </span>
             </label>
 
@@ -392,6 +409,47 @@ export default function CadastroPage() {
           )}
         </div>
       </main>
+
+      <NativeModal
+        open={termsModalOpen}
+        onClose={() => setTermsModalOpen(false)}
+        title="Termos de Uso e Privacidade (LGPD — Beta Fechado)"
+      >
+        <div className="space-y-3 text-xs leading-relaxed text-[#5f6b66]">
+          <p>
+            <strong className="text-[#1a2420]">1. Sobre a plataforma (Versão Beta Fechado):</strong>{' '}
+            A Psicolaria conecta psicólogos com registro ativo no CRP e seus pacientes para
+            organização de agenda, Aftercare entre sessões, mensagens e documentos.
+          </p>
+          <p>
+            <strong className="text-[#1a2420]">2. Não substitui atendimento de emergência:</strong>{' '}
+            Esta plataforma não realiza atendimentos de urgência ou emergência. Em caso de crise
+            imediata, ligue gratuitamente para o <strong className="text-[#1a2420]">CVV (188)</strong>{' '}
+            ou SAMU (<strong className="text-[#1a2420]">192</strong>).
+          </p>
+          <p>
+            <strong className="text-[#1a2420]">3. Privacidade e Dados Sensíveis (LGPD Art. 11):</strong>{' '}
+            Suas mensagens, reflexões de Aftercare, diário emocional, acolhimento inicial, CPF para
+            recibos e dados de contato de emergência são criptografados em repouso (AES-256-GCM) e
+            estritamente restritos ao vínculo terapêutico entre você e seu psicólogo.
+          </p>
+          <p>
+            <strong className="text-[#1a2420]">4. Seus direitos:</strong> Você pode controlar o
+            compartilhamento do diário emocional, revogar acesso ao Google Agenda, encerrar sessões
+            ativas ou solicitar exclusão/anonimização da sua conta a qualquer momento em{' '}
+            <strong className="text-[#1a2420]">Minha Conta</strong>.
+          </p>
+          <div className="pt-2 text-right">
+            <button
+              type="button"
+              onClick={() => setTermsModalOpen(false)}
+              className="psi-btn-primary px-5 py-2 text-xs"
+            >
+              Entendi
+            </button>
+          </div>
+        </div>
+      </NativeModal>
     </div>
   );
 }

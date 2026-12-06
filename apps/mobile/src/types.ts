@@ -72,6 +72,7 @@ export interface FullPsychologistProfile {
   clinicAddress: string | null;
   avatarUrl: string | null;
   introVideoUrl: string | null;
+  defaultMeetingUrl?: string | null;
   firstSessionGuide?: string | null;
   customFaqs?: Array<{ question: string; answer: string }> | null;
   taxRegime: 'PF_RECEITA_SAUDE' | 'PJ_NFSE';

@@ -57,6 +57,10 @@ export function AccountScreen({
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [confirmWord, setConfirmWord] = useState('');
   const [deleting, setDeleting] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [savingPassword, setSavingPassword] = useState(false);
 
   useEffect(() => {
     if (user.role !== 'PATIENT') return;
@@ -177,6 +181,35 @@ export function AccountScreen({
     await Share.share({
       message: `Conheça meu perfil e agende sua sessão na Psicolaria: ${MOBILE_WEB_ORIGIN}/p/${slug}`,
     });
+  }
+
+  async function handleChangePassword() {
+    if (newPassword.length < 8) {
+      Alert.alert('Senha', 'A nova senha deve ter no mínimo 8 caracteres, maiúscula, minúscula e número.');
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      Alert.alert('Senha', 'A confirmação da nova senha não confere.');
+      return;
+    }
+    setSavingPassword(true);
+    try {
+      const res = await mobileFetch<{ message?: string }>('/auth/change-password', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...(currentPassword ? { currentPassword } : {}),
+          newPassword,
+        }),
+      });
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      Alert.alert('Senha alterada', res?.message || 'Sua senha foi atualizada com sucesso!');
+    } catch (err) {
+      Alert.alert('Erro', err instanceof Error ? err.message : 'Não foi possível alterar a senha.');
+    } finally {
+      setSavingPassword(false);
+    }
   }
 
   function handleLogoutAll() {
@@ -433,6 +466,47 @@ export function AccountScreen({
               }}
             />
           </View>
+        </View>
+
+        {/* Alterar Senha */}
+        <View style={[styles.card, CARD_SHADOW]}>
+          <Text style={styles.cardTitle}>Alterar minha senha</Text>
+          <Text style={styles.label}>Senha atual (deixe vazio se entrou só com Google)</Text>
+          <TextInput
+            style={styles.input}
+            secureTextEntry
+            value={currentPassword}
+            onChangeText={setCurrentPassword}
+            placeholder="••••••••"
+            placeholderTextColor={COLORS.subtle}
+          />
+          <Text style={styles.label}>Nova senha (mín. 8 chars, Aa + número)</Text>
+          <TextInput
+            style={styles.input}
+            secureTextEntry
+            value={newPassword}
+            onChangeText={setNewPassword}
+            placeholder="Nova senha segura"
+            placeholderTextColor={COLORS.subtle}
+          />
+          <Text style={styles.label}>Confirmar nova senha</Text>
+          <TextInput
+            style={styles.input}
+            secureTextEntry
+            value={confirmNewPassword}
+            onChangeText={setConfirmNewPassword}
+            placeholder="Repita a nova senha"
+            placeholderTextColor={COLORS.subtle}
+          />
+          <TouchableOpacity
+            style={[styles.primaryBtn, savingPassword && { opacity: 0.6 }]}
+            disabled={savingPassword}
+            onPress={handleChangePassword}
+          >
+            <Text style={styles.primaryBtnText}>
+              {savingPassword ? 'Atualizando...' : 'Atualizar senha'}
+            </Text>
+          </TouchableOpacity>
         </View>
 
         {/* Segurança & Direitos LGPD */}

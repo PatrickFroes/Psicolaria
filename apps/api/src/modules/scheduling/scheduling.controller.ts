@@ -14,6 +14,8 @@ import {
 } from '@nestjs/common';
 import { SessionType, UserRole } from '@prisma/client';
 import {
+  CreatePsychologistSessionInput,
+  createPsychologistSessionSchema,
   CreateScheduleBlockInput,
   createScheduleBlockSchema,
   CreateSessionInput,
@@ -78,6 +80,16 @@ export class SchedulingController {
     @Req() req: Request,
   ) {
     return this.schedulingService.createSession(user, body, req.ip);
+  }
+
+  @Roles(UserRole.PSYCHOLOGIST)
+  @Post('psychologist/sessions')
+  createPsychologistSession(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe(createPsychologistSessionSchema)) body: CreatePsychologistSessionInput,
+    @Req() req: Request,
+  ) {
+    return this.schedulingService.createSessionByPsychologist(user, body, req.ip);
   }
 
   @Roles(UserRole.PATIENT, UserRole.PSYCHOLOGIST)

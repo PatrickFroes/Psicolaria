@@ -39,11 +39,22 @@ export class GoogleCalendarService {
     );
   }
 
+  private resolveCalendarCallbackUrl(): string {
+    const explicit = this.config.get<string>('GOOGLE_CALENDAR_CALLBACK_URL')?.trim();
+    if (explicit) return explicit;
+    const apiBase = (
+      this.config.get<string>('RENDER_EXTERNAL_URL') ||
+      this.config.get<string>('PUBLIC_API_URL') ||
+      'http://localhost:3333'
+    ).replace(/\/+$/, '');
+    return `${apiBase}/api/v1/integrations/google-calendar/callback`;
+  }
+
   private createOAuthClient() {
     return new google.auth.OAuth2(
       this.config.get<string>('GOOGLE_CLIENT_ID'),
       this.config.get<string>('GOOGLE_CLIENT_SECRET'),
-      this.config.get<string>('GOOGLE_CALENDAR_CALLBACK_URL'),
+      this.resolveCalendarCallbackUrl(),
     );
   }
 

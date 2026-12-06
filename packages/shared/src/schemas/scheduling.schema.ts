@@ -35,11 +35,37 @@ export const createSessionSchema = z
   })
   .strict();
 
+export const createPsychologistSessionSchema = z
+  .object({
+    patientId: z.string().uuid('ID do paciente inválido.'),
+    startsAt: z.string().datetime('Informe data/hora ISO válida.'),
+    modality: z.enum(SESSION_MODALITIES).default('ONLINE'),
+    sessionType: z.enum(SESSION_TYPES).default('REGULAR'),
+    recurringWeeks: z.number().int().min(1).max(12).default(1),
+    googleMeetUrl: z
+      .string()
+      .trim()
+      .url('Informe um link de videochamada válido.')
+      .max(400)
+      .refine((v) => v.startsWith('https://'), 'O link da sala deve começar com https://')
+      .or(z.literal(''))
+      .optional(),
+  })
+  .strict();
+
 export const updateSessionStatusSchema = z
   .object({
     status: z.enum(SESSION_STATUSES),
     cancellationReason: z.string().trim().max(300).optional(),
     paymentTrackingStatus: z.enum(PAYMENT_TRACKING_STATUSES).optional(),
+    googleMeetUrl: z
+      .string()
+      .trim()
+      .url('Informe um link de videochamada válido.')
+      .max(400)
+      .refine((v) => v.startsWith('https://'), 'O link da sala deve começar com https://')
+      .or(z.literal(''))
+      .optional(),
   })
   .strict();
 
@@ -65,6 +91,7 @@ export const createScheduleBlockSchema = z
 
 export type SetAvailabilityInput = z.infer<typeof setAvailabilitySchema>;
 export type CreateSessionInput = z.infer<typeof createSessionSchema>;
+export type CreatePsychologistSessionInput = z.infer<typeof createPsychologistSessionSchema>;
 export type UpdateSessionStatusInput = z.infer<typeof updateSessionStatusSchema>;
 export type JoinWaitlistInput = z.infer<typeof joinWaitlistSchema>;
 export type CreateScheduleBlockInput = z.infer<typeof createScheduleBlockSchema>;

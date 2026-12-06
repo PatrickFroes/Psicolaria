@@ -7,8 +7,10 @@ import {
   ClipboardCheck,
   Clock,
   FileText,
+  Link2,
   ListFilter,
   Lock,
+  Plus,
   Search,
   UserX,
   Video,
@@ -90,6 +92,8 @@ export function PsychologistAgendaPanel({
   onDeleteBlock,
   onCompleteSession,
   onUpdateSessionStatus,
+  onSaveMeetingUrl,
+  onOpenNewSession,
   onOpenPatient,
   onOpenReceipt,
   onOpenAvailability,
@@ -117,6 +121,8 @@ export function PsychologistAgendaPanel({
     sessionId: string,
     status: 'NO_SHOW' | 'CANCELLED_BY_PSYCHOLOGIST',
   ) => void;
+  onSaveMeetingUrl?: (sessionId: string, currentStatus: string, url: string) => Promise<void>;
+  onOpenNewSession?: () => void;
   onOpenPatient: (patientId: string) => void;
   onOpenReceipt: (patientId: string, sessionId: string) => void;
   onOpenAvailability: () => void;
@@ -129,6 +135,9 @@ export function PsychologistAgendaPanel({
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [blockPanelOpen, setBlockPanelOpen] = useState(false);
   const [confirmCancelSession, setConfirmCancelSession] = useState<AgendaSessionItem | null>(null);
+  const [meetEditSession, setMeetEditSession] = useState<AgendaSessionItem | null>(null);
+  const [meetUrlDraft, setMeetUrlDraft] = useState('');
+  const [savingMeetUrl, setSavingMeetUrl] = useState(false);
 
   const nowMs = Date.now();
   const todayDate = new Date();
@@ -309,7 +318,7 @@ export function PsychologistAgendaPanel({
 
         {/* Ações diretas em 1 clique */}
         <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0">
-          {canJoinMeet && (
+          {canJoinMeet ? (
             <a
               href={s.googleMeetUrl!}
               target="_blank"
@@ -317,8 +326,26 @@ export function PsychologistAgendaPanel({
               className="psi-btn-primary inline-flex items-center gap-1 px-3 py-1.5 text-xs"
             >
               <Video className="h-3.5 w-3.5" />
-              Meet
+              Entrar
             </a>
+          ) : (
+            onSaveMeetingUrl &&
+            s.modality !== 'IN_PERSON' &&
+            !isCancelled &&
+            !isCompleted && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMeetEditSession(s);
+                  setMeetUrlDraft(s.googleMeetUrl || '');
+                }}
+                className="psi-btn-secondary inline-flex items-center gap-1 px-2.5 py-1.5 text-xs text-[#2d4a3e]"
+                title="Adicionar link da sala de videochamada"
+              >
+                <Link2 className="h-3.5 w-3.5" />
+                Link sala
+              </button>
+            )
           )}
           <button
             type="button"
@@ -468,14 +495,26 @@ export function PsychologistAgendaPanel({
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={onOpenAvailability}
-          className="psi-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs text-[#2d4a3e]"
-        >
-          <Clock className="h-3.5 w-3.5" />
-          Grade semanal
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {onOpenNewSession && (
+            <button
+              type="button"
+              onClick={onOpenNewSession}
+              className="psi-btn-primary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Nova sessão
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onOpenAvailability}
+            className="psi-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs text-[#2d4a3e]"
+          >
+            <Clock className="h-3.5 w-3.5" />
+            Grade semanal
+          </button>
+        </div>
       </div>
 
       {/* MODO 1: AGENDA CORRIDA (AGRUPADA POR DIA + BUSCA + FILTROS + PAGINAÇÃO) */}
@@ -772,6 +811,58 @@ export function PsychologistAgendaPanel({
               </button>
             </div>
           </div>
+        )}
+      </NativeModal>
+      <NativeModal
+        open={Boolean(meetEditSession)}
+        onClose={() => !savingMeetUrl && setMeetEditSession(null)}
+        title="Link da sala de videochamada"
+      >
+        {meetEditSession && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!onSaveMeetingUrl) return;
+              setSavingMeetUrl(true);
+              try {
+                await onSaveMeetingUrl(meetEditSession.id, meetEditSession.status, meetUrlDraft.trim());
+                setMeetEditSession(null);
+              } finally {
+                setSavingMeetUrl(false);
+              }
+            }}
+            className="space-y-4 text-sm"
+          >
+            <p className="text-xs text-[#6b7b75]">
+              Cole o link da sala (Google Meet, Zoom, Whereby ou Teams) para a sessão com{' '}
+              <strong className="text-[#1a2420]">{meetEditSession.patient.name}</strong>.
+            </p>
+            <input
+              type="url"
+              required
+              value={meetUrlDraft}
+              onChange={(e) => setMeetUrlDraft(e.target.value)}
+              placeholder="https://meet.google.com/abc-defg-hij"
+              className="psi-input min-h-[42px] w-full px-3.5 text-sm"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={savingMeetUrl}
+                onClick={() => setMeetEditSession(null)}
+                className="psi-btn-secondary px-4 py-2 text-xs"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={savingMeetUrl}
+                className="psi-btn-primary px-4 py-2 text-xs disabled:opacity-50"
+              >
+                {savingMeetUrl ? 'Salvando...' : 'Salvar link'}
+              </button>
+            </div>
+          </form>
         )}
       </NativeModal>
     </div>

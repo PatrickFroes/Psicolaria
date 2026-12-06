@@ -50,6 +50,7 @@ export class ProfilesService {
   async searchPsychologists(query: SearchPsychologistsQuery) {
     const where: Prisma.PsychologistProfileWhereInput = {
       crpStatus: CrpStatus.VERIFIED,
+      isDirectoryListed: true,
       user: { isActive: true, deletedAt: null },
       ...(query.modality ? { modalities: { has: query.modality } } : {}),
       ...(query.city ? { city: { contains: query.city, mode: 'insensitive' } } : {}),
@@ -313,6 +314,9 @@ export class ProfilesService {
         ...(input.state !== undefined ? { state: input.state } : {}),
         ...(input.introVideoUrl !== undefined ? { introVideoUrl: input.introVideoUrl || null } : {}),
         ...(input.avatarUrl !== undefined ? { avatarUrl: input.avatarUrl || null } : {}),
+        ...(input.defaultMeetingUrl !== undefined
+          ? { defaultMeetingUrl: input.defaultMeetingUrl || null }
+          : {}),
         ...(input.responseHoursText !== undefined
           ? { responseHoursText: input.responseHoursText }
           : {}),
@@ -370,8 +374,24 @@ export class ProfilesService {
     ip?: string,
   ) {
     const validated = detectImageMagicBytes(fileBuffer);
-    const saved = await saveValidatedMediaFile('avatars', fileBuffer, validated);
-    const fullUrl = `${baseUrl}${saved.publicPath}`;
+
+    // Armazena a imagem validada diretamente no PostgreSQL (persistente mesmo no disco efêmero do Render Free)
+    const asset = await this.prisma.$transaction(async (tx) => {
+      await tx.mediaAsset.deleteMany({
+        where: { kind: 'avatars', ownerId: psychologistProfileId },
+      });
+      return tx.mediaAsset.create({
+        data: {
+          kind: 'avatars',
+          mimeType: validated.mimeType,
+          data: Uint8Array.from(fileBuffer),
+          ownerId: psychologistProfileId,
+        },
+        select: { id: true },
+      });
+    });
+
+    const fullUrl = `${baseUrl}/api/v1/profiles/media/avatars/${asset.id}.${validated.ext}`;
 
     await this.prisma.psychologistProfile.update({
       where: { id: psychologistProfileId },
@@ -385,10 +405,24 @@ export class ProfilesService {
       resourceType: 'PsychologistProfile',
       resourceId: psychologistProfileId,
       ip,
-      metadata: { mimeType: validated.mimeType, bytes: fileBuffer.length },
+      metadata: { mimeType: validated.mimeType, bytes: fileBuffer.length, storage: 'postgres' },
     });
 
     return { avatarUrl: fullUrl };
+  }
+
+  async getStoredMediaAsset(kind: string, filename: string) {
+    if (kind !== 'avatars') return null;
+    const match = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.(jpg|png|webp)$/i.exec(
+      filename,
+    );
+    if (!match) return null;
+    const asset = await this.prisma.mediaAsset.findUnique({
+      where: { id: match[1] },
+      select: { kind: true, mimeType: true, data: true },
+    });
+    if (!asset || asset.kind !== kind) return null;
+    return asset;
   }
 
   async uploadPsychologistIntroVideo(
@@ -842,6 +876,7 @@ export class ProfilesService {
         slug: true,
         crpNumber: true,
         crpStatus: true,
+        isDirectoryListed: true,
         crpReviewedAt: true,
         crpReviewNotes: true,
         specialties: true,
@@ -882,6 +917,35 @@ export class ProfilesService {
       actorUserId: adminUserId,
       actorRole: UserRole.ADMIN,
       action: `ADMIN_CRP_${input.status}`,
+      resourceType: 'PsychologistProfile',
+      resourceId: psychologistProfileId,
+      ip,
+    });
+
+    return updated;
+  }
+
+  async setDirectoryListing(
+    adminUserId: string,
+    psychologistProfileId: string,
+    isDirectoryListed: boolean,
+    ip?: string,
+  ) {
+    const profile = await this.prisma.psychologistProfile.findUnique({
+      where: { id: psychologistProfileId },
+    });
+    if (!profile) throw new NotFoundException('Perfil de psicólogo não encontrado.');
+
+    const updated = await this.prisma.psychologistProfile.update({
+      where: { id: psychologistProfileId },
+      data: { isDirectoryListed },
+      select: { id: true, slug: true, isDirectoryListed: true },
+    });
+
+    await this.audit.log({
+      actorUserId: adminUserId,
+      actorRole: UserRole.ADMIN,
+      action: isDirectoryListed ? 'ADMIN_DIRECTORY_SHOWN' : 'ADMIN_DIRECTORY_HIDDEN',
       resourceType: 'PsychologistProfile',
       resourceId: psychologistProfileId,
       ip,

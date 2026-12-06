@@ -238,6 +238,8 @@ model PsychologistProfile {
   state                     String?
   introVideoUrl             String?
   avatarUrl                 String?
+  defaultMeetingUrl         String?
+  isDirectoryListed         Boolean             @default(true)
   responseHoursText         String              @default("Seg a Sex, das 9h às 19h")
   cancellationPolicyHours   Int                 @default(24)
   inviteCode                String              @unique
@@ -696,4 +698,15 @@ model AuditLog {
   @@index([actorUserId, createdAt])
   @@index([resourceType, resourceId])
   @@index([action, createdAt])
+}
+
+model MediaAsset {
+  id        String   @id @default(uuid())
+  kind      String
+  mimeType  String
+  data      Bytes
+  ownerId   String?
+  createdAt DateTime @default(now())
+
+  @@index([kind, ownerId])
 }

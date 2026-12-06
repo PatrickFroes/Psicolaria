@@ -14,6 +14,7 @@ export default function GoogleAuthCallbackPage() {
   const [role, setRole] = useState<'PATIENT' | 'PSYCHOLOGIST'>('PATIENT');
   const [birthDate, setBirthDate] = useState('');
   const [crpNumber, setCrpNumber] = useState('');
+  const [inviteCode, setInviteCode] = useState('');
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -23,6 +24,15 @@ export default function GoogleAuthCallbackPage() {
     const params = new URLSearchParams(hash);
     const token = params.get('accessToken');
     const onboardingComplete = params.get('onboardingComplete') === 'true';
+    const roleHint = params.get('roleHint');
+    const inviteHint = params.get('inviteCode');
+
+    if (roleHint === 'PSYCHOLOGIST' || roleHint === 'PATIENT') {
+      setRole(roleHint);
+    }
+    if (inviteHint) {
+      setInviteCode(inviteHint);
+    }
 
     window.history.replaceState(null, '', '/auth/callback');
 
@@ -51,6 +61,9 @@ export default function GoogleAuthCallbackPage() {
           role,
           birthDate,
           ...(role === 'PSYCHOLOGIST' && crpNumber.trim() ? { crpNumber: crpNumber.trim() } : {}),
+          ...(role === 'PATIENT' && inviteCode.trim()
+            ? { inviteCode: inviteCode.trim().toUpperCase() }
+            : {}),
           acceptedTerms,
         }),
       });
@@ -158,7 +171,7 @@ export default function GoogleAuthCallbackPage() {
                     className="psi-input min-h-[42px] w-full px-3 text-sm"
                   />
                 </div>
-                {role === 'PSYCHOLOGIST' && (
+                {role === 'PSYCHOLOGIST' ? (
                   <div>
                     <label htmlFor="ob-crp" className="mb-1 block text-xs font-semibold text-[#10201C]">
                       CRP (ex: 08/12345)
@@ -168,7 +181,22 @@ export default function GoogleAuthCallbackPage() {
                       type="text"
                       value={crpNumber}
                       onChange={(e) => setCrpNumber(e.target.value)}
+                      placeholder="08/12345"
                       className="psi-input min-h-[42px] w-full px-3 text-sm"
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <label htmlFor="ob-invite" className="mb-1 block text-xs font-semibold text-[#10201C]">
+                      Código do psicólogo (opcional)
+                    </label>
+                    <input
+                      id="ob-invite"
+                      type="text"
+                      value={inviteCode}
+                      onChange={(e) => setInviteCode(e.target.value)}
+                      placeholder="Ex: PSI-XXXX"
+                      className="psi-input min-h-[42px] w-full px-3 text-sm uppercase"
                     />
                   </div>
                 )}

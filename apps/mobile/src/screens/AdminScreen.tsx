@@ -16,6 +16,7 @@ interface CrpQueueItem {
   id: string;
   crpNumber: string | null;
   crpStatus: string;
+  isDirectoryListed?: boolean;
   city: string | null;
   state: string | null;
   user: { name: string; email: string; createdAt: string };
@@ -88,6 +89,18 @@ export function AdminScreen({ mode }: { mode: 'crp' | 'audit' }) {
     }
   }
 
+  async function toggleDirectory(psychologistId: string, nextListed: boolean) {
+    try {
+      await mobileFetch(`/profiles/admin/psychologists/${psychologistId}/directory`, {
+        method: 'PATCH',
+        body: JSON.stringify({ isDirectoryListed: nextListed }),
+      });
+      await loadData();
+    } catch (err) {
+      Alert.alert('Erro', err instanceof Error ? err.message : 'Falha ao atualizar vitrine.');
+    }
+  }
+
   return (
     <ScrollView
       contentContainerStyle={styles.scroll}
@@ -126,7 +139,7 @@ export function AdminScreen({ mode }: { mode: 'crp' | 'audit' }) {
                   {item.user.email} • CRP: {item.crpNumber || 'Não informado'} •{' '}
                   {item.city || 'Brasil'}
                 </Text>
-                <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
                   {item.crpStatus !== 'VERIFIED' && item.crpNumber ? (
                     <TouchableOpacity
                       style={[styles.primaryBtn, { flex: 1 }]}
@@ -143,6 +156,23 @@ export function AdminScreen({ mode }: { mode: 'crp' | 'audit' }) {
                       <Text style={styles.dangerBtnText}>Rejeitar</Text>
                     </TouchableOpacity>
                   ) : null}
+                  <TouchableOpacity
+                    style={[
+                      styles.dangerBtn,
+                      { borderColor: item.isDirectoryListed === false ? COLORS.accent : COLORS.border },
+                    ]}
+                    onPress={() => toggleDirectory(item.id, item.isDirectoryListed === false)}
+                  >
+                    <Text
+                      style={{
+                        color: item.isDirectoryListed === false ? '#9A5F17' : COLORS.muted,
+                        fontSize: 12,
+                        fontWeight: '700',
+                      }}
+                    >
+                      {item.isDirectoryListed === false ? 'Oculto da vitrine' : 'Na vitrine'}
+                    </Text>
+                  </TouchableOpacity>
                 </View>
               </View>
             ))

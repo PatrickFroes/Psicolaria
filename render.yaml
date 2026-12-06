@@ -35,3 +35,7 @@ services:
         value: "2026.1"
       - key: SEED_DEMO_ON_BOOT
         value: "true"
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false

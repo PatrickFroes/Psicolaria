@@ -39,6 +39,7 @@ export function AuthScreen({
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [googleConfigured, setGoogleConfigured] = useState(false);
   const [busy, setBusy] = useState(false);
+  const showDemoQuickAccess = process.env.EXPO_PUBLIC_ENABLE_DEMO_LOGIN === 'true';
 
   useEffect(() => {
     mobileFetch<{ configured: boolean }>('/auth/google/status')
@@ -263,7 +264,19 @@ export function AuthScreen({
                   onValueChange={setAcceptedTerms}
                   trackColor={{ true: COLORS.primary }}
                 />
-                <Text style={styles.smallText}>Aceito os Termos e Política LGPD</Text>
+                <TouchableOpacity
+                  style={{ flex: 1 }}
+                  onPress={() =>
+                    Alert.alert(
+                      'Termos de Uso & Privacidade (LGPD)',
+                      'Versão Beta Fechado: seus dados sensíveis de saúde, mensagens e Aftercare são criptografados (AES-256-GCM) e restritos ao vínculo entre você e seu psicólogo.\n\nA Psicolaria não substitui atendimento de emergência — em crise imediata, ligue 188 (CVV) ou 192 (SAMU). Você pode excluir/anonimizar sua conta a qualquer momento em Minha Conta.',
+                    )
+                  }
+                >
+                  <Text style={[styles.smallText, { textDecorationLine: 'underline' }]}>
+                    Li e aceito os Termos de Uso e Política LGPD (toque para ler)
+                  </Text>
+                </TouchableOpacity>
               </View>
             </>
           )}
@@ -300,41 +313,34 @@ export function AuthScreen({
           )}
         </View>
 
-        <View style={[styles.card, CARD_SHADOW]}>
-          <Text style={styles.demoHeading}>Contas de demonstração</Text>
-          <TouchableOpacity
-            style={styles.demoBtn}
-            disabled={busy}
-            onPress={() => doLogin('mariana@paciente.com', 'Paciente@123')}
-          >
-            <Text style={styles.demoBtnText}>Paciente 1 — Mariana Oliveira</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.demoBtn}
-            disabled={busy}
-            onPress={() => doLogin('bruno@paciente.com', 'Paciente@123')}
-          >
-            <Text style={styles.demoBtnText}>Paciente 2 — Bruno Almeida (Contínuo + TDAH)</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.demoBtn, { backgroundColor: COLORS.accentSoft }]}
-            disabled={busy}
-            onPress={() => doLogin('ana.mendes@psicolaria.com.br', 'Psicologo@123')}
-          >
-            <Text style={[styles.demoBtnText, { color: '#7A4B12' }]}>
-              Psicóloga — Dra. Ana Clara Mendes
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.demoBtn, { backgroundColor: COLORS.bgSoft }]}
-            disabled={busy}
-            onPress={() => doLogin('admin@psicolaria.com.br', 'Admin@1234')}
-          >
-            <Text style={[styles.demoBtnText, { color: COLORS.text }]}>
-              Administração — Verificação CRP &amp; LGPD
-            </Text>
-          </TouchableOpacity>
-        </View>
+        {showDemoQuickAccess && (
+          <View style={[styles.card, CARD_SHADOW]}>
+            <Text style={styles.demoHeading}>Contas de demonstração (local)</Text>
+            <TouchableOpacity
+              style={styles.demoBtn}
+              disabled={busy}
+              onPress={() => doLogin('mariana@paciente.com', 'Paciente@123')}
+            >
+              <Text style={styles.demoBtnText}>Paciente 1 — Mariana Oliveira</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.demoBtn}
+              disabled={busy}
+              onPress={() => doLogin('bruno@paciente.com', 'Paciente@123')}
+            >
+              <Text style={styles.demoBtnText}>Paciente 2 — Bruno Almeida</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.demoBtn, { backgroundColor: COLORS.accentSoft }]}
+              disabled={busy}
+              onPress={() => doLogin('ana.mendes@psicolaria.com.br', 'Psicologo@123')}
+            >
+              <Text style={[styles.demoBtnText, { color: '#7A4B12' }]}>
+                Psicóloga — Dra. Ana Clara Mendes
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
       </ScrollView>
     </KeyboardAvoidingView>
   );

@@ -39,6 +39,7 @@ import { ChatPanel } from './ChatPanel';
 import { StudioReceipt } from './ContractsReceiptsStudio';
 import { IntroVideoPlayer } from './IntroVideoPlayer';
 import { MyAccountPanel } from './MyAccountPanel';
+import { NativeModal } from './NativeModal';
 import { StudioTemplateItem } from './PsychologistAftercareStudio';
 import { PsychologistAgendaPanel } from './PsychologistAgendaPanel';
 import { PsychologistFinancePanel } from './PsychologistFinancePanel';
@@ -125,6 +126,7 @@ interface FullPsychologistProfile {
   state: string | null;
   introVideoUrl: string | null;
   avatarUrl: string | null;
+  defaultMeetingUrl?: string | null;
   responseHoursText: string;
   cancellationPolicyHours: number;
   inviteCode: string;
@@ -233,6 +235,17 @@ export function PsychologistDashboard({
   const [clinicAddress, setClinicAddress] = useState('');
   const [avatarUrl, setAvatarUrl] = useState('');
   const [introVideoUrl, setIntroVideoUrl] = useState('');
+  const [defaultMeetingUrl, setDefaultMeetingUrl] = useState('');
+
+  // Modal: Agendar sessão diretamente para um paciente vinculado
+  const [newSessionOpen, setNewSessionOpen] = useState(false);
+  const [newSessPatientId, setNewSessPatientId] = useState('');
+  const [newSessDate, setNewSessDate] = useState(() => toLocalDateKey(new Date()));
+  const [newSessTime, setNewSessTime] = useState('14:00');
+  const [newSessModality, setNewSessModality] = useState<'ONLINE' | 'IN_PERSON'>('ONLINE');
+  const [newSessWeeks, setNewSessWeeks] = useState(1);
+  const [newSessMeetUrl, setNewSessMeetUrl] = useState('');
+  const [creatingPsychSession, setCreatingPsychSession] = useState(false);
   const [selectedSpecialties, setSelectedSpecialties] = useState<string[]>([]);
   const [selectedApproaches, setSelectedApproaches] = useState<string[]>([]);
   const [selectedAudiences, setSelectedAudiences] = useState<string[]>([]);
@@ -291,6 +304,7 @@ export function PsychologistDashboard({
     setClinicAddress(prof.clinicAddress || '');
     setAvatarUrl(prof.avatarUrl || '');
     setIntroVideoUrl(prof.introVideoUrl || '');
+    setDefaultMeetingUrl(prof.defaultMeetingUrl || '');
     setSelectedSpecialties(prof.specialties || []);
     setSelectedApproaches(prof.approaches || []);
     setSelectedAudiences(prof.targetAudiences || []);
@@ -357,6 +371,25 @@ export function PsychologistDashboard({
   useEffect(() => {
     loadAll();
   }, [loadAll]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('calendarConnected') === 'true') {
+      setNotice({
+        type: 'ok',
+        text: 'Google Agenda conectado! Suas sessões online agora geram Google Meet e sincronizam FreeBusy automaticamente.',
+      });
+      onRefreshUser();
+      window.history.replaceState(null, '', '/dashboard');
+    } else if (params.get('calendarError')) {
+      setNotice({
+        type: 'err',
+        text: 'A conexão com o Google Agenda foi cancelada ou não pôde ser concluída.',
+      });
+      window.history.replaceState(null, '', '/dashboard');
+    }
+  }, [onRefreshUser]);
 
   useEffect(() => {
     const psiId = profileData?.id || user.psychologistProfile?.id;
@@ -481,6 +514,7 @@ export function PsychologistDashboard({
         clinicAddress: clinicAddress.trim(),
         avatarUrl: avatarUrl.trim(),
         introVideoUrl: introVideoUrl.trim(),
+        defaultMeetingUrl: defaultMeetingUrl.trim(),
         specialties: selectedSpecialties,
         approaches: selectedApproaches,
         targetAudiences: selectedAudiences,
@@ -761,6 +795,70 @@ export function PsychologistDashboard({
     }
   }
 
+  async function handleSaveSessionMeetingUrl(
+    sessionId: string,
+    currentStatus: string,
+    googleMeetUrl: string,
+  ) {
+    try {
+      await apiFetch(`/scheduling/sessions/${sessionId}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: currentStatus, googleMeetUrl }),
+      });
+      setNotice({ type: 'ok', text: 'Link da sala de videochamada salvo na sessão!' });
+      await loadAll();
+    } catch (err) {
+      setNotice({
+        type: 'err',
+        text: err instanceof ApiError ? err.message : 'Verifique se o link começa com https://',
+      });
+    }
+  }
+
+  async function handleCreatePsychologistSession(e: React.FormEvent) {
+    e.preventDefault();
+    const targetPatientId = newSessPatientId || patients[0]?.patientId;
+    if (!targetPatientId) {
+      setNotice({
+        type: 'err',
+        text: 'Vincule pelo menos um paciente com seu código de convite antes de agendar.',
+      });
+      return;
+    }
+    setCreatingPsychSession(true);
+    try {
+      const startsAt = new Date(`${newSessDate}T${newSessTime}:00-03:00`).toISOString();
+      await apiFetch('/scheduling/psychologist/sessions', {
+        method: 'POST',
+        body: JSON.stringify({
+          patientId: targetPatientId,
+          startsAt,
+          modality: newSessModality,
+          sessionType: 'REGULAR',
+          recurringWeeks: newSessWeeks,
+          ...(newSessMeetUrl.trim() ? { googleMeetUrl: newSessMeetUrl.trim() } : {}),
+        }),
+      });
+      setNewSessionOpen(false);
+      setNewSessMeetUrl('');
+      setNotice({
+        type: 'ok',
+        text:
+          newSessWeeks > 1
+            ? `${newSessWeeks} sessões semanais agendadas com sucesso na sua agenda e na do paciente!`
+            : 'Sessão agendada com sucesso na sua agenda e na do paciente!',
+      });
+      await loadAll();
+    } catch (err) {
+      setNotice({
+        type: 'err',
+        text: err instanceof ApiError ? err.message : 'Não foi possível agendar a sessão.',
+      });
+    } finally {
+      setCreatingPsychSession(false);
+    }
+  }
+
   const headerCopy: Record<typeof tab, { title: string; subtitle: string }> = {
     sessions: {
       title: 'Agenda & Sessões',
@@ -827,7 +925,7 @@ export function PsychologistDashboard({
       ]}
       topAction={
         <>
-          {publicSlug && (
+          {publicSlug && profileData?.crpStatus === 'VERIFIED' && (
             <Link
               href={`/p/${publicSlug}`}
               target="_blank"
@@ -882,6 +980,98 @@ export function PsychologistDashboard({
           </div>
         )}
 
+        {/* CHECKLIST DE PRIMEIROS PASSOS PARA PSICÓLOGOS NOVOS NO BETA */}
+        {profileData &&
+          (profileData.crpStatus !== 'VERIFIED' ||
+            profileData.availabilitySlots.filter((s) => s.isActive).length === 0 ||
+            (!profileData.defaultMeetingUrl && !user.googleIntegration?.calendarSyncEnabled)) && (
+            <section className="rounded-[12px] border border-[#2d4a3e]/25 bg-[#e8eeea]/70 p-4 text-xs text-[#1e332a]">
+              <p className="font-bold text-[#1a2420]">
+                Primeiros passos para liberar seu consultório na Psicolaria:
+              </p>
+              <div className="mt-2.5 grid gap-2 sm:grid-cols-3">
+                <button
+                  type="button"
+                  onClick={() => setTab('profile')}
+                  className="flex items-start gap-2 rounded-[10px] border border-[#2d4a3e]/15 bg-white/90 p-3 text-left transition hover:border-[#2d4a3e]"
+                >
+                  <CheckCircle2
+                    className={`mt-0.5 h-4 w-4 shrink-0 ${
+                      profileData.crpStatus === 'VERIFIED' ? 'text-[#3a7d5a]' : 'text-[#c47c2b]'
+                    }`}
+                  />
+                  <div>
+                    <strong className="block text-[#1a2420]">
+                      1. CRP{' '}
+                      {profileData.crpStatus === 'VERIFIED'
+                        ? '(Aprovado)'
+                        : profileData.crpStatus === 'PENDING'
+                          ? '(Em análise)'
+                          : '(Informar)'}
+                    </strong>
+                    <span className="text-[11px] text-[#6b7b75]">
+                      {profileData.crpStatus === 'VERIFIED'
+                        ? 'Página pública e agenda liberadas.'
+                        : profileData.crpStatus === 'PENDING'
+                          ? 'Aguardando aprovação administrativa.'
+                          : 'Informe seu CRP em Perfil & Valores.'}
+                    </span>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setTab('availability')}
+                  className="flex items-start gap-2 rounded-[10px] border border-[#2d4a3e]/15 bg-white/90 p-3 text-left transition hover:border-[#2d4a3e]"
+                >
+                  <Clock
+                    className={`mt-0.5 h-4 w-4 shrink-0 ${
+                      profileData.availabilitySlots.some((s) => s.isActive)
+                        ? 'text-[#3a7d5a]'
+                        : 'text-[#c47c2b]'
+                    }`}
+                  />
+                  <div>
+                    <strong className="block text-[#1a2420]">
+                      2. Horários{' '}
+                      {profileData.availabilitySlots.some((s) => s.isActive)
+                        ? '(Configurados)'
+                        : '(Pendente)'}
+                    </strong>
+                    <span className="text-[11px] text-[#6b7b75]">
+                      Salve sua grade semanal em Meus Horários.
+                    </span>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setTab('profile')}
+                  className="flex items-start gap-2 rounded-[10px] border border-[#2d4a3e]/15 bg-white/90 p-3 text-left transition hover:border-[#2d4a3e]"
+                >
+                  <Video
+                    className={`mt-0.5 h-4 w-4 shrink-0 ${
+                      profileData.defaultMeetingUrl || user.googleIntegration?.calendarSyncEnabled
+                        ? 'text-[#3a7d5a]'
+                        : 'text-[#c47c2b]'
+                    }`}
+                  />
+                  <div>
+                    <strong className="block text-[#1a2420]">
+                      3. Sala Online{' '}
+                      {profileData.defaultMeetingUrl || user.googleIntegration?.calendarSyncEnabled
+                        ? '(Pronta)'
+                        : '(Configurar)'}
+                    </strong>
+                    <span className="text-[11px] text-[#6b7b75]">
+                      Cole seu link Meet/Zoom em Perfil ou conecte o Google Agenda.
+                    </span>
+                  </div>
+                </button>
+              </div>
+            </section>
+          )}
+
         {/* TAB 1: AGENDA ESCALÁVEL (PRÓXIMO ATENDIMENTO + AGENDA CORRIDA + CALENDÁRIO) */}
         {tab === 'sessions' && (
           <PsychologistAgendaPanel
@@ -905,6 +1095,12 @@ export function PsychologistDashboard({
             onDeleteBlock={handleDeleteBlock}
             onCompleteSession={handleCompleteSession}
             onUpdateSessionStatus={handleUpdateSessionStatus}
+            onSaveMeetingUrl={handleSaveSessionMeetingUrl}
+            onOpenNewSession={() => {
+              if (!newSessPatientId && patients[0]) setNewSessPatientId(patients[0].patientId);
+              setNewSessMeetUrl(defaultMeetingUrl || '');
+              setNewSessionOpen(true);
+            }}
             onOpenPatient={(patientId) => {
               setPatientFocus({ patientId, subTab: 'brief' });
               setTab('patients');
@@ -1144,9 +1340,26 @@ export function PsychologistDashboard({
                       />
                     </div>
                     <p className="mt-1 text-[11px] text-[#6b7b75]">
-                      Esta foto aparece na capa do seu anúncio na vitrine, na sua página pública e no painel (JPG/PNG/WebP até 5 MB ou link).
+                      Esta foto aparece na capa do seu anúncio na vitrine, na sua página pública e no painel (JPG/PNG/WebP até 2 MB, salva de forma permanente).
                     </p>
                   </div>
+                </div>
+
+                <div>
+                  <label htmlFor="cfg-meet-url" className="mb-1.5 block text-xs font-bold text-[#1a2420]">
+                    Link padrão da sua sala online (Google Meet, Zoom, Whereby ou Teams)
+                  </label>
+                  <input
+                    id="cfg-meet-url"
+                    type="url"
+                    value={defaultMeetingUrl}
+                    onChange={(e) => setDefaultMeetingUrl(e.target.value)}
+                    placeholder="https://meet.google.com/abc-defg-hij"
+                    className="psi-input min-h-[42px] w-full px-3.5 text-sm"
+                  />
+                  <p className="mt-1 text-[11px] text-[#6b7b75]">
+                    Usado automaticamente em todas as suas sessões online (caso o Google Agenda não gere um link único). Você também pode editar por sessão.
+                  </p>
                 </div>
 
                 <div className="grid gap-4 sm:grid-cols-3">
@@ -2260,6 +2473,155 @@ export function PsychologistDashboard({
           <MyAccountPanel user={user} onRefreshUser={onRefreshUser} onNotify={setNotice} />
         )}
       </div>
+
+      {/* MODAL: AGENDAR SESSÃO DIRETO PARA UM PACIENTE VINCULADO */}
+      <NativeModal
+        open={newSessionOpen}
+        onClose={() => !creatingPsychSession && setNewSessionOpen(false)}
+        title="Agendar sessão para paciente"
+      >
+        {patients.length === 0 ? (
+          <div className="space-y-3 text-xs text-[#6b7b75]">
+            <p>
+              Você ainda não possui pacientes vinculados. Compartilhe seu código de convite{' '}
+              <strong className="text-[#1a2420]">{user.psychologistProfile?.inviteCode}</strong> com
+              seus pacientes para vinculá-los em segundos.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                handleCopyInviteCode();
+                setNewSessionOpen(false);
+              }}
+              className="psi-btn-primary px-4 py-2 text-xs"
+            >
+              Copiar meu código de convite
+            </button>
+          </div>
+        ) : (
+          <form onSubmit={handleCreatePsychologistSession} className="space-y-4 text-xs">
+            <div>
+              <label htmlFor="ns-patient" className="mb-1 block font-bold text-[#1a2420]">
+                Paciente
+              </label>
+              <select
+                id="ns-patient"
+                required
+                value={newSessPatientId || patients[0]?.patientId || ''}
+                onChange={(e) => setNewSessPatientId(e.target.value)}
+                className="psi-input min-h-[42px] w-full px-3 text-sm"
+              >
+                {patients.map((p) => (
+                  <option key={p.patientId} value={p.patientId}>
+                    {p.name} ({p.effectiveSessionDurationMinutes ?? profileData?.sessionDurationMinutes ?? 50} min •{' '}
+                    {((p.effectiveSessionPriceCents ?? profileData?.sessionPriceCents ?? 18000) / 100).toLocaleString('pt-BR', {
+                      style: 'currency',
+                      currency: 'BRL',
+                    })}
+                    )
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="ns-date" className="mb-1 block font-bold text-[#1a2420]">
+                  Data
+                </label>
+                <input
+                  id="ns-date"
+                  type="date"
+                  required
+                  min={toLocalDateKey(new Date())}
+                  value={newSessDate}
+                  onChange={(e) => setNewSessDate(e.target.value)}
+                  className="psi-input min-h-[42px] w-full px-3 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="ns-time" className="mb-1 block font-bold text-[#1a2420]">
+                  Horário (Brasília)
+                </label>
+                <input
+                  id="ns-time"
+                  type="time"
+                  required
+                  value={newSessTime}
+                  onChange={(e) => setNewSessTime(e.target.value)}
+                  className="psi-input min-h-[42px] w-full px-3 text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="ns-mod" className="mb-1 block font-bold text-[#1a2420]">
+                  Modalidade
+                </label>
+                <select
+                  id="ns-mod"
+                  value={newSessModality}
+                  onChange={(e) => setNewSessModality(e.target.value as 'ONLINE' | 'IN_PERSON')}
+                  className="psi-input min-h-[42px] w-full px-3 text-sm"
+                >
+                  <option value="ONLINE">Online (Videochamada)</option>
+                  <option value="IN_PERSON">Presencial</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="ns-weeks" className="mb-1 block font-bold text-[#1a2420]">
+                  Frequência
+                </label>
+                <select
+                  id="ns-weeks"
+                  value={newSessWeeks}
+                  onChange={(e) => setNewSessWeeks(Number(e.target.value))}
+                  className="psi-input min-h-[42px] w-full px-3 text-sm"
+                >
+                  <option value={1}>1 sessão avulsa</option>
+                  <option value={4}>Horário fixo (4 semanas)</option>
+                  <option value={8}>Horário fixo (8 semanas)</option>
+                </select>
+              </div>
+            </div>
+
+            {newSessModality === 'ONLINE' && (
+              <div>
+                <label htmlFor="ns-meet" className="mb-1 block font-bold text-[#1a2420]">
+                  Link da videochamada (opcional — usa sua sala padrão se vazio)
+                </label>
+                <input
+                  id="ns-meet"
+                  type="url"
+                  value={newSessMeetUrl}
+                  onChange={(e) => setNewSessMeetUrl(e.target.value)}
+                  placeholder="https://meet.google.com/..."
+                  className="psi-input min-h-[42px] w-full px-3 text-sm"
+                />
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={creatingPsychSession}
+                onClick={() => setNewSessionOpen(false)}
+                className="psi-btn-secondary px-4 py-2 text-xs"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={creatingPsychSession}
+                className="psi-btn-primary px-5 py-2 text-xs disabled:opacity-50"
+              >
+                {creatingPsychSession ? 'Agendando...' : 'Confirmar agendamento'}
+              </button>
+            </div>
+          </form>
+        )}
+      </NativeModal>
     </AppShell>
   );
 }

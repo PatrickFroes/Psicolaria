@@ -21,6 +21,8 @@ import {
   redeemInviteSchema,
   SearchPsychologistsQuery,
   searchPsychologistsQuerySchema,
+  SetDirectoryListingInput,
+  setDirectoryListingSchema,
   UpdateCareRelationshipSettingsInput,
   updateCareRelationshipSettingsSchema,
   UpdatePatientProfileInput,
@@ -65,11 +67,20 @@ export class ProfilesController {
 
   @Public()
   @Get('media/:kind/:filename')
-  servePublicMedia(
+  async servePublicMedia(
     @Param('kind') kind: string,
     @Param('filename') filename: string,
     @Res() res: Response,
   ) {
+    const dbAsset = await this.profilesService.getStoredMediaAsset(kind, filename);
+    if (dbAsset) {
+      res.setHeader('Content-Type', dbAsset.mimeType);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      res.send(Buffer.from(dbAsset.data));
+      return;
+    }
+
     const { fullPath, mimeType } = resolveSafeMediaPath(kind, filename);
     res.setHeader('Content-Type', mimeType);
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -82,7 +93,7 @@ export class ProfilesController {
   @Post('psychologist/me/avatar')
   @UseInterceptors(
     FileInterceptor('file', {
-      limits: { fileSize: 5 * 1024 * 1024 },
+      limits: { fileSize: 2 * 1024 * 1024 },
     }),
   )
   uploadAvatar(
@@ -91,8 +102,12 @@ export class ProfilesController {
     @Req() req: Request,
   ) {
     if (!user.psychologistProfileId) throw new ForbiddenException('Perfil ausente.');
-    if (!file?.buffer) throw new BadRequestException('Envie um arquivo de imagem (JPG, PNG ou WebP).');
-    const baseUrl = `${req.protocol}://${req.get('host')}`;
+    if (!file?.buffer) throw new BadRequestException('Envie um arquivo de imagem (JPG, PNG ou WebP, máx. 2 MB).');
+    const baseUrl = (
+      process.env.RENDER_EXTERNAL_URL ||
+      process.env.PUBLIC_API_URL ||
+      `${req.protocol}://${req.get('host')}`
+    ).replace(/\/+$/, '');
     return this.profilesService.uploadPsychologistAvatar(
       user.sub,
       user.psychologistProfileId,
@@ -265,6 +280,22 @@ export class ProfilesController {
     @Req() req: Request,
   ) {
     return this.profilesService.reviewCrp(user.sub, psychologistId, body, req.ip);
+  }
+
+  @Roles(UserRole.ADMIN)
+  @Patch('admin/psychologists/:psychologistId/directory')
+  setDirectoryListing(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('psychologistId') psychologistId: string,
+    @Body(new ZodValidationPipe(setDirectoryListingSchema)) body: SetDirectoryListingInput,
+    @Req() req: Request,
+  ) {
+    return this.profilesService.setDirectoryListing(
+      user.sub,
+      psychologistId,
+      body.isDirectoryListed,
+      req.ip,
+    );
   }
 
   @Roles(UserRole.ADMIN)

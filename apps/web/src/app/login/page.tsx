@@ -40,6 +40,7 @@ export default function LoginPage() {
   const [googleConfigured, setGoogleConfigured] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const showDemoQuickAccess = process.env.NEXT_PUBLIC_ENABLE_DEMO_LOGIN === 'true';
 
   useEffect(() => {
     if (!authLoading && user) {
@@ -48,6 +49,17 @@ export default function LoginPage() {
   }, [authLoading, user, router]);
 
   useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const oauthErr = new URLSearchParams(window.location.search).get('oauthError');
+      if (oauthErr) {
+        setError(
+          oauthErr === 'cancelled' || oauthErr === 'access_denied'
+            ? 'O login com Google foi cancelado. Você pode tentar novamente ou entrar com e-mail e senha.'
+            : 'Não foi possível concluir o login com Google. Tente novamente ou use seu e-mail e senha.',
+        );
+        window.history.replaceState(null, '', '/login');
+      }
+    }
     apiFetch<{ configured: boolean }>('/auth/google/status', {}, false)
       .then((res) => setGoogleConfigured(Boolean(res.configured)))
       .catch(() => setGoogleConfigured(false));
@@ -210,45 +222,39 @@ export default function LoginPage() {
             </div>
           )}
 
-          <div className="mt-5 rounded-[10px] border border-[#e4e0da] bg-[#eef3f2]/75 px-4 py-3.5 text-xs text-[#6b7b75]">
-            <strong className="mb-2 block text-[0.82rem] font-bold text-[#1a2420]">
-              Acesso rápido para demonstração
-            </strong>
-            <div className="grid gap-1.5">
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => submitCredentials('mariana@paciente.com', 'Paciente@123')}
-                className="rounded-[8px] border border-[#e4e0da] bg-white px-3 py-2 text-left text-xs text-[#1a2420] transition hover:border-[#2d4a3e] disabled:opacity-60"
-              >
-                <strong>Paciente 1:</strong> Mariana Oliveira (Aftercare + Chat + Recibo)
-              </button>
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => submitCredentials('bruno@paciente.com', 'Paciente@123')}
-                className="rounded-[8px] border border-[#e4e0da] bg-white px-3 py-2 text-left text-xs text-[#1a2420] transition hover:border-[#2d4a3e] disabled:opacity-60"
-              >
-                <strong>Paciente 2:</strong> Bruno Almeida (Aftercare Contínuo + 60 min)
-              </button>
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => submitCredentials('ana.mendes@psicolaria.com.br', 'Psicologo@123')}
-                className="rounded-[8px] border border-[#e4e0da] bg-white px-3 py-2 text-left text-xs text-[#1a2420] transition hover:border-[#2d4a3e] disabled:opacity-60"
-              >
-                <strong>Psicóloga:</strong> Dra. Ana Clara Mendes (CRP 08/24190)
-              </button>
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => submitCredentials('admin@psicolaria.com.br', 'Admin@1234')}
-                className="rounded-[8px] border border-[#e4e0da] bg-white px-3 py-2 text-left text-xs text-[#1a2420] transition hover:border-[#2d4a3e] disabled:opacity-60"
-              >
-                <strong>Admin:</strong> Verificação CRP &amp; Auditoria
-              </button>
+          {showDemoQuickAccess && (
+            <div className="mt-5 rounded-[10px] border border-[#e4e0da] bg-[#eef3f2]/75 px-4 py-3.5 text-xs text-[#6b7b75]">
+              <strong className="mb-2 block text-[0.82rem] font-bold text-[#1a2420]">
+                Acesso rápido para demonstração (ambiente local)
+              </strong>
+              <div className="grid gap-1.5">
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => submitCredentials('mariana@paciente.com', 'Paciente@123')}
+                  className="rounded-[8px] border border-[#e4e0da] bg-white px-3 py-2 text-left text-xs text-[#1a2420] transition hover:border-[#2d4a3e] disabled:opacity-60"
+                >
+                  <strong>Paciente 1:</strong> Mariana Oliveira
+                </button>
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => submitCredentials('bruno@paciente.com', 'Paciente@123')}
+                  className="rounded-[8px] border border-[#e4e0da] bg-white px-3 py-2 text-left text-xs text-[#1a2420] transition hover:border-[#2d4a3e] disabled:opacity-60"
+                >
+                  <strong>Paciente 2:</strong> Bruno Almeida
+                </button>
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => submitCredentials('ana.mendes@psicolaria.com.br', 'Psicologo@123')}
+                  className="rounded-[8px] border border-[#e4e0da] bg-white px-3 py-2 text-left text-xs text-[#1a2420] transition hover:border-[#2d4a3e] disabled:opacity-60"
+                >
+                  <strong>Psicóloga:</strong> Dra. Ana Clara Mendes
+                </button>
+              </div>
             </div>
-          </div>
+          )}
 
           <p className="mt-5 text-xs text-[#6b7b75]">
             Ainda não tem conta?{' '}

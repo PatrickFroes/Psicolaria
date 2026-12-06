@@ -15,6 +15,7 @@ import {
   UserRole,
 } from '@prisma/client';
 import {
+  CreatePsychologistSessionInput,
   CreateScheduleBlockInput,
   CreateSessionInput,
   JoinWaitlistInput,
@@ -448,10 +449,13 @@ export class SchedulingService {
         isOnline: session.modality === 'ONLINE',
       });
 
+      const effectiveMeetUrl =
+        sync.googleMeetUrl || (session.modality === 'ONLINE' ? psychologist.defaultMeetingUrl : null);
+
       const updated = await this.prisma.therapySession.update({
         where: { id: session.id },
         data: {
-          googleMeetUrl: sync.googleMeetUrl,
+          googleMeetUrl: effectiveMeetUrl,
           psychologistCalendarEventId: sync.psychologistCalendarEventId,
           patientCalendarEventId: sync.patientCalendarEventId,
         },
@@ -471,6 +475,180 @@ export class SchedulingService {
       resourceId: enriched[0].id,
       ip,
       metadata: { occurrences: enriched.length, sessionType: input.sessionType },
+    });
+
+    return { sessions: enriched };
+  }
+
+  /**
+   * Agendamento direto pelo Psicólogo para qualquer paciente vinculado ativo (suporta recorrência semanal).
+   */
+  async createSessionByPsychologist(
+    user: AuthenticatedUser,
+    input: CreatePsychologistSessionInput,
+    ip?: string,
+  ) {
+    if (!user.psychologistProfileId) {
+      throw new ForbiddenException('Somente psicólogos podem agendar por esta rota.');
+    }
+
+    const [psychologist, relation] = await Promise.all([
+      this.prisma.psychologistProfile.findUnique({
+        where: { id: user.psychologistProfileId },
+        include: { user: { select: { id: true, name: true, isActive: true, deletedAt: true } } },
+      }),
+      this.prisma.careRelationship.findUnique({
+        where: {
+          psychologistId_patientId: {
+            psychologistId: user.psychologistProfileId,
+            patientId: input.patientId,
+          },
+        },
+        include: {
+          patient: {
+            include: { user: { select: { id: true, name: true, isActive: true, deletedAt: true } } },
+          },
+        },
+      }),
+    ]);
+
+    if (!psychologist || !psychologist.user.isActive || psychologist.user.deletedAt) {
+      throw new NotFoundException('Perfil profissional indisponível.');
+    }
+    if (
+      !relation ||
+      relation.status !== 'ACTIVE' ||
+      !relation.patient.user.isActive ||
+      relation.patient.user.deletedAt
+    ) {
+      throw new ForbiddenException(
+        'Você só pode agendar sessões para pacientes com vínculo terapêutico ativo.',
+      );
+    }
+
+    const baseStart = new Date(input.startsAt);
+    if (Number.isNaN(baseStart.getTime()) || baseStart <= new Date()) {
+      throw new BadRequestException('Escolha uma data e horário futuros.');
+    }
+
+    const durationMinutes =
+      input.sessionType === SessionType.WELCOME_15MIN
+        ? 15
+        : (relation.customSessionDurationMinutes ?? psychologist.sessionDurationMinutes);
+    const priceCents =
+      input.sessionType === SessionType.WELCOME_15MIN
+        ? psychologist.welcomeSessionPriceCents
+        : (relation.customSessionPriceCents ?? psychologist.sessionPriceCents);
+
+    const weeks = input.sessionType === SessionType.WELCOME_15MIN ? 1 : input.recurringWeeks;
+    const occurrences: Array<{ startsAt: Date; endsAt: Date }> = [];
+    for (let i = 0; i < weeks; i++) {
+      const start = new Date(baseStart.getTime() + i * 7 * 24 * 60 * 60 * 1000);
+      const end = new Date(start.getTime() + durationMinutes * 60 * 1000);
+      occurrences.push({ startsAt: start, endsAt: end });
+    }
+
+    const recurringGroupId = weeks > 1 ? this.encryption.generateSecureToken(12) : null;
+
+    const createdSessions = await this.prisma.$transaction(
+      async (tx) => {
+        for (const occ of occurrences) {
+          const conflict = await tx.therapySession.findFirst({
+            where: {
+              status: { in: ACTIVE_SESSION_STATUSES },
+              OR: [
+                { psychologistId: psychologist.id },
+                { patientId: relation.patientId },
+              ],
+              startsAt: { lt: occ.endsAt },
+              endsAt: { gt: occ.startsAt },
+            },
+            select: { id: true },
+          });
+          if (conflict) {
+            throw new ConflictException(
+              'Conflito de horário: já existe uma sessão ativa nesse intervalo.',
+            );
+          }
+
+          const manualBlock = await tx.scheduleBlock.findFirst({
+            where: {
+              psychologistId: psychologist.id,
+              startsAt: { lt: occ.endsAt },
+              endsAt: { gt: occ.startsAt },
+            },
+            select: { id: true },
+          });
+          if (manualBlock) {
+            throw new ConflictException(
+              'Este intervalo está bloqueado na sua agenda. Remova o bloqueio antes de agendar.',
+            );
+          }
+        }
+
+        const sessions = [];
+        for (const occ of occurrences) {
+          const created = await tx.therapySession.create({
+            data: {
+              psychologistId: psychologist.id,
+              patientId: relation.patientId,
+              startsAt: occ.startsAt,
+              endsAt: occ.endsAt,
+              durationMinutes,
+              modality: input.modality,
+              sessionType: input.sessionType,
+              status: SessionStatus.SCHEDULED,
+              priceCents,
+              paymentTrackingStatus:
+                priceCents === 0
+                  ? PaymentTrackingStatus.NOT_APPLICABLE
+                  : PaymentTrackingStatus.PENDING,
+              recurringGroupId,
+            },
+          });
+          sessions.push(created);
+        }
+        return sessions;
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+
+    const customRoom = input.googleMeetUrl?.trim() || psychologist.defaultMeetingUrl || null;
+    const enriched = [];
+    for (const session of createdSessions) {
+      const sync = await this.googleCalendar.syncSessionCreated({
+        sessionId: session.id,
+        psychologistUserId: psychologist.user.id,
+        psychologistName: psychologist.user.name,
+        patientUserId: relation.patient.user.id,
+        patientName: relation.patient.user.name,
+        startsAt: session.startsAt,
+        endsAt: session.endsAt,
+        isOnline: session.modality === 'ONLINE',
+      });
+
+      const effectiveMeetUrl =
+        sync.googleMeetUrl || (session.modality === 'ONLINE' ? customRoom : null);
+
+      const updated = await this.prisma.therapySession.update({
+        where: { id: session.id },
+        data: {
+          googleMeetUrl: effectiveMeetUrl,
+          psychologistCalendarEventId: sync.psychologistCalendarEventId,
+          patientCalendarEventId: sync.patientCalendarEventId,
+        },
+      });
+      enriched.push(updated);
+    }
+
+    await this.audit.log({
+      actorUserId: user.sub,
+      actorRole: UserRole.PSYCHOLOGIST,
+      action: 'SESSION_BOOKED_BY_PSYCHOLOGIST',
+      resourceType: 'TherapySession',
+      resourceId: enriched[0].id,
+      ip,
+      metadata: { occurrences: enriched.length, patientId: relation.patientId },
     });
 
     return { sessions: enriched };
@@ -636,6 +814,9 @@ export class SchedulingService {
         cancellationReason: input.cancellationReason ?? session.cancellationReason,
         ...(isOwnerPsychologist && input.paymentTrackingStatus
           ? { paymentTrackingStatus: input.paymentTrackingStatus }
+          : {}),
+        ...(isOwnerPsychologist && input.googleMeetUrl !== undefined
+          ? { googleMeetUrl: input.googleMeetUrl.trim() || null }
           : {}),
       },
     });

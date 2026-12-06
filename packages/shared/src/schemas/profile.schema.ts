@@ -17,11 +17,11 @@ export const updatePsychologistProfileSchema = z
       .trim()
       .regex(/^\d{2}\/\d{4,6}$/, 'Informe o CRP no formato XX/XXXXX.')
       .optional(),
-    headline: z.string().trim().min(5).max(140).optional(),
-    bio: z.string().trim().min(20).max(2000).optional(),
+    headline: z.string().trim().max(140).or(z.literal('')).optional(),
+    bio: z.string().trim().max(2000).or(z.literal('')).optional(),
     education: z.string().trim().max(500).optional(),
-    specialties: z.array(z.string().trim().min(2).max(80)).min(1).max(15).optional(),
-    approaches: z.array(z.string().trim().min(2).max(50)).min(1).max(8).optional(),
+    specialties: z.array(z.string().trim().min(2).max(80)).max(15).optional(),
+    approaches: z.array(z.string().trim().min(2).max(50)).max(8).optional(),
     targetAudiences: z.array(z.string().trim().min(2).max(60)).max(10).optional(),
     languages: z.array(z.string().trim().min(2).max(40)).min(1).max(6).optional(),
     pronouns: z.string().trim().max(40).or(z.literal('')).optional(),
@@ -36,6 +36,14 @@ export const updatePsychologistProfileSchema = z
     state: z.string().trim().max(2).optional(),
     introVideoUrl: z.string().url().max(400).or(z.literal('')).optional(),
     avatarUrl: z.string().url().max(400).or(z.literal('')).optional(),
+    defaultMeetingUrl: z
+      .string()
+      .trim()
+      .url('Informe um link válido de sala (ex: https://meet.google.com/...).')
+      .max(400)
+      .refine((v) => v.startsWith('https://'), 'O link da sala online deve começar com https://')
+      .or(z.literal(''))
+      .optional(),
     responseHoursText: z.string().trim().max(120).optional(),
     cancellationPolicyHours: z.number().int().min(1).max(72).optional(),
     taxRegime: z.enum(TAX_REGIMES).optional(),
@@ -120,6 +128,12 @@ export const verifyCrpSchema = z
   })
   .strict();
 
+export const setDirectoryListingSchema = z
+  .object({
+    isDirectoryListed: z.boolean(),
+  })
+  .strict();
+
 export const redeemInviteSchema = z
   .object({
     inviteCode: z.string().trim().min(4).max(64),
@@ -133,3 +147,4 @@ export type UpdateCareRelationshipSettingsInput = z.infer<
 export type UpdatePatientProfileInput = z.infer<typeof updatePatientProfileSchema>;
 export type SearchPsychologistsQuery = z.infer<typeof searchPsychologistsQuerySchema>;
 export type VerifyCrpInput = z.infer<typeof verifyCrpSchema>;
+export type SetDirectoryListingInput = z.infer<typeof setDirectoryListingSchema>;

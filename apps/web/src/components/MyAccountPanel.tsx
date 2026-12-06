@@ -56,6 +56,12 @@ export function MyAccountPanel({
   const [mainGoals, setMainGoals] = useState<string[]>([]);
   const [savingPatient, setSavingPatient] = useState(false);
 
+  // Alterar senha
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [savingPassword, setSavingPassword] = useState(false);
+
   // Modal de confirmação de exclusão LGPD
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [confirmWord, setConfirmWord] = useState('');
@@ -148,6 +154,35 @@ export function MyAccountPanel({
             ? 'Privacidade da agenda alterada para Modo Discreto ("Compromisso Privado").'
             : 'Privacidade da agenda alterada para Modo Padrão.',
       });
+    }
+  }
+
+  async function handleChangePassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (newPassword !== confirmNewPassword) {
+      onNotify({ type: 'err', text: 'A confirmação da nova senha não confere.' });
+      return;
+    }
+    setSavingPassword(true);
+    try {
+      const res = await apiFetch<{ message: string }>('/auth/change-password', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...(currentPassword ? { currentPassword } : {}),
+          newPassword,
+        }),
+      });
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      onNotify({ type: 'ok', text: res.message || 'Senha alterada com sucesso!' });
+    } catch (err) {
+      onNotify({
+        type: 'err',
+        text: err instanceof ApiError ? err.message : 'Não foi possível alterar a senha.',
+      });
+    } finally {
+      setSavingPassword(false);
     }
   }
 
@@ -415,6 +450,54 @@ export function MyAccountPanel({
             <ShieldCheck className="h-5 w-5 text-[#2d4a3e]" />
             Segurança da Conta &amp; LGPD
           </h2>
+
+          <form
+            onSubmit={handleChangePassword}
+            className="space-y-3 rounded-[10px] border border-[#e4e0da] bg-[#faf8f5] p-4 text-xs"
+          >
+            <p className="flex items-center gap-1.5 font-bold text-[#1a2420]">
+              <KeyRound className="h-3.5 w-3.5 text-[#2d4a3e]" />
+              Alterar minha senha
+            </p>
+            <div className="space-y-2">
+              <input
+                type="password"
+                autoComplete="current-password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                placeholder="Senha atual (deixe em branco se entrou só com Google)"
+                className="psi-input min-h-[38px] w-full px-3 text-xs"
+              />
+              <input
+                type="password"
+                required
+                minLength={8}
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Nova senha (mín. 8 chars, Aa + número)"
+                className="psi-input min-h-[38px] w-full px-3 text-xs"
+              />
+              <input
+                type="password"
+                required
+                minLength={8}
+                autoComplete="new-password"
+                value={confirmNewPassword}
+                onChange={(e) => setConfirmNewPassword(e.target.value)}
+                placeholder="Confirmar nova senha"
+                className="psi-input min-h-[38px] w-full px-3 text-xs"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={savingPassword}
+              className="psi-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-xs disabled:opacity-50"
+            >
+              <Save className="h-3.5 w-3.5" />
+              {savingPassword ? 'Atualizando...' : 'Atualizar senha'}
+            </button>
+          </form>
 
           <div className="rounded-[10px] border border-[#e4e0da] bg-[#faf8f5] p-4 text-xs text-[#6b7b75]">
             <p className="flex items-center gap-1.5 font-bold text-[#1a2420]">

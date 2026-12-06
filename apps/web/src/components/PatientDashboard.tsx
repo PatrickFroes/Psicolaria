@@ -227,6 +227,19 @@ export function PatientDashboard({
   }, [loadAll]);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('calendarConnected') === 'true') {
+      setNotice('Google Agenda conectado com sucesso! Suas sessões agora sincronizam automaticamente.');
+      onRefreshUser();
+      window.history.replaceState(null, '', '/dashboard');
+    } else if (params.get('calendarError')) {
+      setNotice('A conexão com o Google Agenda foi cancelada ou não pôde ser concluída.');
+      window.history.replaceState(null, '', '/dashboard');
+    }
+  }, [onRefreshUser]);
+
+  useEffect(() => {
     if (breathingPhase === 'IDLE') return;
     const nextMap = {
       INHALE: { next: 'HOLD' as const, ms: 4000 },

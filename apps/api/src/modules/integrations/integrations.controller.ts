@@ -42,18 +42,34 @@ export class IntegrationsController {
   @Public()
   @Get('callback')
   async callback(
-    @Query('code') code: string,
-    @Query('state') state: string,
+    @Query('code') code: string | undefined,
+    @Query('state') state: string | undefined,
+    @Query('error') oauthError: string | undefined,
     @Req() req: Request,
     @Res() res: Response,
   ) {
-    const { clientType } = await this.googleCalendar.handleCallback(code, state, req.ip);
-    if (clientType === 'MOBILE') {
-      res.redirect('psicolaria://calendar/connected');
+    const webUrl = (this.config.get<string>('WEB_URL') || 'http://localhost:3000').replace(
+      /\/+$/,
+      '',
+    );
+
+    if (oauthError || !code || !state) {
+      res.redirect(
+        `${webUrl}/dashboard?calendarError=${encodeURIComponent(oauthError || 'cancelled')}`,
+      );
       return;
     }
-    const webUrl = this.config.get<string>('WEB_URL') || 'http://localhost:3000';
-    res.redirect(`${webUrl}/dashboard?calendarConnected=true`);
+
+    try {
+      const { clientType } = await this.googleCalendar.handleCallback(code, state, req.ip);
+      if (clientType === 'MOBILE') {
+        res.redirect('psicolaria://calendar/connected');
+        return;
+      }
+      res.redirect(`${webUrl}/dashboard?calendarConnected=true`);
+    } catch {
+      res.redirect(`${webUrl}/dashboard?calendarError=failed`);
+    }
   }
 
   @Patch('privacy')
