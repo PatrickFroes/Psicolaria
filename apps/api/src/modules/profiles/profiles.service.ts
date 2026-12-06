@@ -870,6 +870,7 @@ export class ProfilesService {
 
   async getCrpVerificationQueue() {
     const items = await this.prisma.psychologistProfile.findMany({
+      where: { user: { isActive: true, deletedAt: null } },
       orderBy: [{ crpStatus: 'asc' }, { updatedAt: 'desc' }],
       select: {
         id: true,
