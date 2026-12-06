@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { BookOpen, Calendar, Eye, EyeOff, Lock, Mail, MessageSquare, ShieldCheck, User } from 'lucide-react';
 import { BrandLogo } from '@/components/Navbar';
 import { ApiError, apiFetch } from '@/lib/api';
@@ -36,7 +36,7 @@ function GoogleGIcon() {
 
 export default function CadastroPage() {
   const router = useRouter();
-  const { applyAccessToken } = useAuth();
+  const { user, loading: authLoading, applyAccessToken } = useAuth();
 
   const [role, setRole] = useState<'PATIENT' | 'PSYCHOLOGIST'>('PATIENT');
   const [name, setName] = useState('');
@@ -47,8 +47,27 @@ export default function CadastroPage() {
   const [inviteCode, setInviteCode] = useState('');
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [googleConfigured, setGoogleConfigured] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const hasMinLen = password.length >= 8;
+  const hasUpper = /[A-Z]/.test(password);
+  const hasLower = /[a-z]/.test(password);
+  const hasNumber = /\d/.test(password);
+
+  useEffect(() => {
+    if (!authLoading && user) {
+      router.replace('/dashboard');
+    }
+  }, [authLoading, user, router]);
+
+  useEffect(() => {
+    apiFetch<{ configured: boolean }>('/auth/google/status', {}, false)
+      .then((res) => setGoogleConfigured(Boolean(res.configured)))
+      .catch(() => setGoogleConfigured(false));
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -245,6 +264,7 @@ export default function CadastroPage() {
                   name="birthDate"
                   type="date"
                   autoComplete="bday"
+                  max={todayIso}
                   required
                   value={birthDate}
                   onChange={(e) => setBirthDate(e.target.value)}
@@ -253,32 +273,48 @@ export default function CadastroPage() {
               </div>
             </div>
 
-            <div className="relative">
-              <label htmlFor="reg-password" className="sr-only">
-                Crie uma senha forte
-              </label>
-              <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6b7b75]" />
-              <input
-                id="reg-password"
-                name="new-password"
-                type={showPassword ? 'text' : 'password'}
-                autoComplete="new-password"
-                enterKeyHint="done"
-                minLength={8}
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Crie uma senha (mín. 8 chars, Aa + número)"
-                className="psi-input min-h-[44px] w-full pl-11 pr-11 text-sm"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword((v) => !v)}
-                aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
-                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#6b7b75] hover:text-[#1a2420]"
-              >
-                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
+            <div>
+              <div className="relative">
+                <label htmlFor="reg-password" className="sr-only">
+                  Crie uma senha forte
+                </label>
+                <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6b7b75]" />
+                <input
+                  id="reg-password"
+                  name="new-password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  enterKeyHint="done"
+                  minLength={8}
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Crie uma senha segura"
+                  className="psi-input min-h-[44px] w-full pl-11 pr-11 text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#6b7b75] hover:text-[#1a2420]"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+              <div className="mt-1.5 flex flex-wrap gap-1.5 text-[11px]">
+                <span className={hasMinLen ? 'font-semibold text-[#2d6a4f]' : 'text-[#6b7b75]'}>
+                  {hasMinLen ? '✓' : '•'} 8+ caracteres
+                </span>
+                <span className={hasUpper ? 'font-semibold text-[#2d6a4f]' : 'text-[#6b7b75]'}>
+                  {hasUpper ? '✓' : '•'} 1 maiúscula
+                </span>
+                <span className={hasLower ? 'font-semibold text-[#2d6a4f]' : 'text-[#6b7b75]'}>
+                  {hasLower ? '✓' : '•'} 1 minúscula
+                </span>
+                <span className={hasNumber ? 'font-semibold text-[#2d6a4f]' : 'text-[#6b7b75]'}>
+                  {hasNumber ? '✓' : '•'} 1 número
+                </span>
+              </div>
             </div>
 
             {role === 'PSYCHOLOGIST' ? (
@@ -326,20 +362,24 @@ export default function CadastroPage() {
             </button>
           </form>
 
-          <div className="my-5 flex items-center gap-4 text-xs text-[#6b7b75]">
-            <span className="h-px flex-1 bg-[#e4e0da]" />
-            <span>ou</span>
-            <span className="h-px flex-1 bg-[#e4e0da]" />
-          </div>
+          {googleConfigured && (
+            <>
+              <div className="my-5 flex items-center gap-4 text-xs text-[#6b7b75]">
+                <span className="h-px flex-1 bg-[#e4e0da]" />
+                <span>ou</span>
+                <span className="h-px flex-1 bg-[#e4e0da]" />
+              </div>
 
-          <button
-            type="button"
-            onClick={handleGoogleSignup}
-            className="flex min-h-[44px] w-full items-center justify-center gap-3 rounded-[10px] border border-[#e4e0da] bg-white/90 text-sm font-bold text-[#1a2420] transition hover:bg-[#f5f3ef]"
-          >
-            <GoogleGIcon />
-            <span>Continuar com Google</span>
-          </button>
+              <button
+                type="button"
+                onClick={handleGoogleSignup}
+                className="flex min-h-[44px] w-full items-center justify-center gap-3 rounded-[10px] border border-[#e4e0da] bg-white/90 text-sm font-bold text-[#1a2420] transition hover:bg-[#f5f3ef]"
+              >
+                <GoogleGIcon />
+                <span>Continuar com Google</span>
+              </button>
+            </>
+          )}
 
           {error && (
             <div

@@ -24,6 +24,19 @@ interface AuditLogItem {
   createdAt: string;
 }
 
+const CRP_STATUS_LABELS: Record<string, string> = {
+  NOT_SUBMITTED: 'Não enviado',
+  PENDING: 'Em análise',
+  VERIFIED: 'Verificado',
+  REJECTED: 'Rejeitado',
+};
+
+const ACTOR_ROLE_LABELS: Record<string, string> = {
+  PATIENT: 'Paciente',
+  PSYCHOLOGIST: 'Psicólogo',
+  ADMIN: 'Admin',
+};
+
 export function AdminDashboard({ user }: { user: AuthUserMe }) {
   const [tab, setTab] = useState<'crp' | 'audit'>('crp');
   const [queue, setQueue] = useState<CrpQueueItem[]>([]);
@@ -44,15 +57,21 @@ export function AdminDashboard({ user }: { user: AuthUserMe }) {
   }, [loadData]);
 
   async function review(psychologistId: string, status: 'VERIFIED' | 'REJECTED') {
-    await apiFetch(`/profiles/admin/crp/${psychologistId}`, {
-      method: 'PATCH',
-      body: JSON.stringify({
-        status,
-        notes: status === 'VERIFIED' ? 'CRP conferido no cadastro e-Psi/CFP.' : 'Documento inconsistente.',
-      }),
-    });
-    setMessage(`CRP atualizado para ${status} e registrado na Trilha de Auditoria!`);
-    loadData();
+    try {
+      await apiFetch(`/profiles/admin/crp/${psychologistId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          status,
+          notes: status === 'VERIFIED' ? 'CRP conferido no cadastro e-Psi/CFP.' : 'Documento inconsistente.',
+        }),
+      });
+      setMessage(
+        `CRP atualizado para ${CRP_STATUS_LABELS[status] || status} e registrado na Trilha de Auditoria!`,
+      );
+      loadData();
+    } catch {
+      setMessage('Não foi possível atualizar o status do CRP. Tente novamente.');
+    }
   }
 
   const pendingCount = queue.filter((q) => q.crpStatus === 'PENDING').length;
@@ -102,7 +121,7 @@ export function AdminDashboard({ user }: { user: AuthUserMe }) {
                           : 'bg-[#f5f3ef] text-[#6b7b75]'
                     }`}
                   >
-                    {item.crpStatus}
+                    {CRP_STATUS_LABELS[item.crpStatus] || item.crpStatus}
                   </span>
 
                   {item.crpStatus !== 'VERIFIED' && item.crpNumber && (
@@ -148,7 +167,7 @@ export function AdminDashboard({ user }: { user: AuthUserMe }) {
                     {l.action}
                   </span>
                   <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-[#1a2420]">
-                    {l.actorRole || 'ANON'}
+                    {l.actorRole ? ACTOR_ROLE_LABELS[l.actorRole] || l.actorRole : 'Visitante'}
                   </span>
                 </div>
                 <p className="mt-1 text-[11px] text-[#6b7b75]">
@@ -175,7 +194,7 @@ export function AdminDashboard({ user }: { user: AuthUserMe }) {
                       {new Date(l.createdAt).toLocaleString('pt-BR')}
                     </td>
                     <td className="py-2.5 pr-4 font-semibold text-[#1a2420]">
-                      {l.actorRole || 'ANON'}
+                      {l.actorRole ? ACTOR_ROLE_LABELS[l.actorRole] || l.actorRole : 'Visitante'}
                     </td>
                     <td className="py-2.5 pr-4 font-mono text-[11px] font-semibold text-[#2d4a3e]">
                       {l.action}

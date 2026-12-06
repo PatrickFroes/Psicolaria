@@ -220,6 +220,24 @@ describe('Psicolaria Security & Domain E2E Suite', () => {
     expect(rawMessage!.contentEnc).not.toContain('Mariana');
   });
 
+  const nextFutureWeekdayUtc = (minDaysAhead: number, utcHour = 14) => {
+    const d = new Date(Date.now() + minDaysAhead * 24 * 60 * 60 * 1000);
+    d.setUTCHours(utcHour, 0, 0, 0);
+    while (d.getUTCDay() === 0 || d.getUTCDay() === 6) {
+      d.setUTCDate(d.getUTCDate() + 1);
+    }
+    return d;
+  };
+
+  const nextFutureSundayUtc = (minDaysAhead: number, utcHour = 14) => {
+    const d = new Date(Date.now() + minDaysAhead * 24 * 60 * 60 * 1000);
+    d.setUTCHours(utcHour, 0, 0, 0);
+    while (d.getUTCDay() !== 0) {
+      d.setUTCDate(d.getUTCDate() + 1);
+    }
+    return d;
+  };
+
   it('6. Proteção contra conflito de horário (duplo agendamento) + Recibo Fiscal PDF segregado', async () => {
     // Busca psicólogos verificados públicos (não deve listar psicólogo com CRP PENDING)
     const searchRes = await request(app.getHttpServer()).get('/api/v1/profiles/psychologists');
@@ -229,9 +247,11 @@ describe('Psicolaria Security & Domain E2E Suite', () => {
       (p: { slug: string }) => p.slug === 'dra-ana-clara-mendes',
     ).id as string;
 
-    // Escolhe horário futuro limpo para testar conflito
-    const futureSlot = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000);
-    futureSlot.setUTCHours(14, 0, 0, 0);
+    // Escolhe dia útil futuro limpo (11:00 BRT = 14:00 UTC) para testar conflito
+    const futureSlot = nextFutureWeekdayUtc(10, 14);
+    await prisma.therapySession.deleteMany({
+      where: { psychologistId: draAnaId, startsAt: futureSlot },
+    });
 
     const firstBooking = await request(app.getHttpServer())
       .post('/api/v1/scheduling/sessions')
@@ -319,8 +339,7 @@ describe('Psicolaria Security & Domain E2E Suite', () => {
     expect(draAna).toBeDefined();
     expect(drLucas).toBeDefined();
 
-    const customSlot = new Date(Date.now() + 18 * 24 * 60 * 60 * 1000);
-    customSlot.setUTCHours(15, 0, 0, 0);
+    const customSlot = nextFutureWeekdayUtc(18, 15);
     await prisma.therapySession.deleteMany({
       where: { psychologistId: draAna.id, startsAt: customSlot },
     });
@@ -345,8 +364,7 @@ describe('Psicolaria Security & Domain E2E Suite', () => {
       where: { crpStatus: 'VERIFIED', modalities: { equals: ['ONLINE'] } },
     });
     if (onlineOnlyPsi) {
-      const invalidModSlot = new Date(Date.now() + 19 * 24 * 60 * 60 * 1000);
-      invalidModSlot.setUTCHours(16, 0, 0, 0);
+      const invalidModSlot = nextFutureWeekdayUtc(19, 16);
       const badModRes = await request(app.getHttpServer())
         .post('/api/v1/scheduling/sessions')
         .set('Authorization', `Bearer ${marianaToken}`)
@@ -697,5 +715,250 @@ describe('Psicolaria Security & Domain E2E Suite', () => {
     expect(briefBruno.body.aftercareSummary.totalContinuousEntries).toBeGreaterThanOrEqual(2);
     expect(briefBruno.body.intakeSummary).toBeTruthy();
     expect(briefMariana.body.intakeSummary).toBeNull();
+  });
+
+  it('10. Calendário e Sessões ponta a ponta: grade horária, bloqueios manuais, máquina de estados, slots 90m e fila de espera', async () => {
+    const searchRes = await request(app.getHttpServer()).get('/api/v1/profiles/psychologists');
+    const draAna = searchRes.body.items.find(
+      (p: { slug: string }) => p.slug === 'dra-ana-clara-mendes',
+    );
+    expect(draAna).toBeDefined();
+
+    // 1) Agendar fora da grade (domingo ou 03:00 BRT) deve ser bloqueado (400 Bad Request)
+    const sundaySlot = nextFutureSundayUtc(12, 14);
+    const sundayRes = await request(app.getHttpServer())
+      .post('/api/v1/scheduling/sessions')
+      .set('Authorization', `Bearer ${marianaToken}`)
+      .send({
+        psychologistId: draAna.id,
+        startsAt: sundaySlot.toISOString(),
+        modality: 'ONLINE',
+        sessionType: 'REGULAR',
+        recurringWeeks: 1,
+      });
+    expect(sundayRes.status).toBe(400);
+
+    const dawnSlot = nextFutureWeekdayUtc(13, 6); // 03:00 BRT
+    const dawnRes = await request(app.getHttpServer())
+      .post('/api/v1/scheduling/sessions')
+      .set('Authorization', `Bearer ${marianaToken}`)
+      .send({
+        psychologistId: draAna.id,
+        startsAt: dawnSlot.toISOString(),
+        modality: 'ONLINE',
+        sessionType: 'REGULAR',
+        recurringWeeks: 1,
+      });
+    expect(dawnRes.status).toBe(400);
+
+    // 2) Slots disponíveis para duração 90 min devem oferecer passos de 30 min (não perder encaixe)
+    const weekdayDate = nextFutureWeekdayUtc(25, 14).toISOString().slice(0, 10);
+    const slots90Res = await request(app.getHttpServer()).get(
+      `/api/v1/scheduling/psychologists/${draAna.id}/available-slots?date=${weekdayDate}&sessionType=REGULAR&durationMinutes=90`,
+    );
+    expect(slots90Res.status).toBe(200);
+    expect(slots90Res.body.durationMinutes).toBe(90);
+    expect(slots90Res.body.slots.some((s: { label: string }) => s.label.endsWith(':30'))).toBe(true);
+
+    // 3) Bloqueio manual impede agendamento (409) e sessão ativa impede bloqueio sobreposto (409)
+    const blockStart = nextFutureWeekdayUtc(26, 13); // 10:00 BRT
+    const blockEnd = new Date(blockStart.getTime() + 60 * 60 * 1000);
+    const createBlockRes = await request(app.getHttpServer())
+      .post('/api/v1/scheduling/blocks')
+      .set('Authorization', `Bearer ${draAnaToken}`)
+      .send({
+        startsAt: blockStart.toISOString(),
+        endsAt: blockEnd.toISOString(),
+        reason: 'Supervisão clínica E2E',
+      });
+    expect(createBlockRes.status).toBe(201);
+    const createdBlockId = createBlockRes.body.id as string;
+
+    const blockedBookingRes = await request(app.getHttpServer())
+      .post('/api/v1/scheduling/sessions')
+      .set('Authorization', `Bearer ${marianaToken}`)
+      .send({
+        psychologistId: draAna.id,
+        startsAt: blockStart.toISOString(),
+        modality: 'ONLINE',
+        sessionType: 'REGULAR',
+        recurringWeeks: 1,
+      });
+    expect(blockedBookingRes.status).toBe(409);
+
+    await request(app.getHttpServer())
+      .delete(`/api/v1/scheduling/blocks/${createdBlockId}`)
+      .set('Authorization', `Bearer ${draAnaToken}`)
+      .expect(200);
+
+    // 4) Máquina de estados da sessão (cancelamento, check-in em cancelada, reabertura bloqueada)
+    const stateSlot = nextFutureWeekdayUtc(27, 15); // 12:00 BRT
+    await prisma.therapySession.deleteMany({
+      where: { psychologistId: draAna.id, startsAt: stateSlot },
+    });
+
+    const bookedRes = await request(app.getHttpServer())
+      .post('/api/v1/scheduling/sessions')
+      .set('Authorization', `Bearer ${marianaToken}`)
+      .send({
+        psychologistId: draAna.id,
+        startsAt: stateSlot.toISOString(),
+        modality: 'ONLINE',
+        sessionType: 'REGULAR',
+        recurringWeeks: 1,
+      });
+    expect(bookedRes.status).toBe(201);
+    const testSessionId = bookedRes.body.sessions[0].id as string;
+
+    // Paciente cancela sessão futura -> 200 OK
+    const cancelRes = await request(app.getHttpServer())
+      .patch(`/api/v1/scheduling/sessions/${testSessionId}/status`)
+      .set('Authorization', `Bearer ${marianaToken}`)
+      .send({ status: 'CANCELLED_BY_PATIENT' });
+    expect(cancelRes.status).toBe(200);
+
+    // Cancelar novamente -> 400 Bad Request
+    const doubleCancelRes = await request(app.getHttpServer())
+      .patch(`/api/v1/scheduling/sessions/${testSessionId}/status`)
+      .set('Authorization', `Bearer ${marianaToken}`)
+      .send({ status: 'CANCELLED_BY_PATIENT' });
+    expect(doubleCancelRes.status).toBe(400);
+
+    // Pauta pré-sessão em sessão cancelada -> 400 Bad Request
+    const checkInCancelledRes = await request(app.getHttpServer())
+      .post('/api/v1/aftercare/pre-session-checkin')
+      .set('Authorization', `Bearer ${marianaToken}`)
+      .send({
+        sessionId: testSessionId,
+        moodScore: 3,
+        topTopics: 'Tentativa em sessão cancelada',
+      });
+    expect(checkInCancelledRes.status).toBe(400);
+
+    // Psicóloga não pode reabrir sessão cancelada para COMPLETED -> 400 Bad Request
+    const reopenCancelledRes = await request(app.getHttpServer())
+      .patch(`/api/v1/scheduling/sessions/${testSessionId}/status`)
+      .set('Authorization', `Bearer ${draAnaToken}`)
+      .send({ status: 'COMPLETED' });
+    expect(reopenCancelledRes.status).toBe(400);
+
+    // Limpa sessão de teste
+    await prisma.therapySession.delete({ where: { id: testSessionId } });
+
+    // 5) Fila de espera: psicólogo inválido retorna 404, duplicata atualiza sem duplicar
+    const invalidWaitlist = await request(app.getHttpServer())
+      .post('/api/v1/scheduling/waitlist')
+      .set('Authorization', `Bearer ${marianaToken}`)
+      .send({
+        psychologistId: '00000000-0000-4000-8000-000000000000',
+        preferredDays: [1, 3],
+        preferredPeriod: 'EVENING',
+      });
+    expect(invalidWaitlist.status).toBe(404);
+
+    const w1 = await request(app.getHttpServer())
+      .post('/api/v1/scheduling/waitlist')
+      .set('Authorization', `Bearer ${marianaToken}`)
+      .send({
+        psychologistId: draAna.id,
+        preferredDays: [2],
+        preferredPeriod: 'MORNING',
+        note: 'Primeira nota',
+      });
+    expect(w1.status).toBe(201);
+
+    const w2 = await request(app.getHttpServer())
+      .post('/api/v1/scheduling/waitlist')
+      .set('Authorization', `Bearer ${marianaToken}`)
+      .send({
+        psychologistId: draAna.id,
+        preferredDays: [2, 4],
+        preferredPeriod: 'EVENING',
+        note: 'Nota atualizada',
+      });
+    expect(w2.status).toBe(201);
+    expect(w2.body.id).toBe(w1.body.id);
+
+    await prisma.waitlistEntry.delete({ where: { id: w1.body.id } });
+  });
+
+  it('11. Autenticação completa: senha incorreta (401), email duplicado case-insensitive (409), logout-all, exclusão LGPD e limite seguro de auditoria', async () => {
+    const tempEmail = `lgpd-e2e-${uniqueSuffix}@psicolaria.test`;
+
+    // 1) Cria conta temporária
+    const reg = await request(app.getHttpServer())
+      .post('/api/v1/auth/register')
+      .send({
+        name: 'Paciente LGPD E2E',
+        email: tempEmail,
+        birthDate: '1994-03-15',
+        password: 'StrongPassword@123',
+        role: 'PATIENT',
+        acceptedTerms: true,
+      });
+    expect(reg.status).toBe(201);
+    const tempAccess = reg.body.accessToken as string;
+    const tempRefresh = reg.body.refreshToken as string;
+
+    // 2) Cadastro duplicado em maiúsculas -> 409 Conflict
+    const dup = await request(app.getHttpServer())
+      .post('/api/v1/auth/register')
+      .send({
+        name: 'Duplicado',
+        email: tempEmail.toUpperCase(),
+        birthDate: '1994-03-15',
+        password: 'StrongPassword@123',
+        role: 'PATIENT',
+        acceptedTerms: true,
+      });
+    expect(dup.status).toBe(409);
+
+    // 3) Senha incorreta -> 401 Unauthorized
+    const wrongPass = await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .send({ email: tempEmail, password: 'WrongPassword@999' });
+    expect(wrongPass.status).toBe(401);
+
+    // 4) Logout-all revoga refresh token imediatamente
+    const logoutAllRes = await request(app.getHttpServer())
+      .post('/api/v1/auth/logout-all')
+      .set('Authorization', `Bearer ${tempAccess}`)
+      .send({});
+    expect(logoutAllRes.status).toBe(200);
+
+    const refreshAfterLogoutAll = await request(app.getHttpServer())
+      .post('/api/v1/auth/refresh')
+      .send({ refreshToken: tempRefresh });
+    expect(refreshAfterLogoutAll.status).toBe(401);
+
+    // 5) Re-login e exclusão LGPD limpa cookie e bloqueia acesso imediato
+    const relogin = await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .send({ email: tempEmail, password: 'StrongPassword@123' });
+    expect(relogin.status).toBe(200);
+    const freshAccess = relogin.body.accessToken as string;
+
+    const delRes = await request(app.getHttpServer())
+      .delete('/api/v1/auth/account')
+      .set('Authorization', `Bearer ${freshAccess}`);
+    expect(delRes.status).toBe(200);
+    expect(delRes.body.anonymized).toBe(true);
+    const setCookieHeader = delRes.headers['set-cookie'];
+    expect(JSON.stringify(setCookieHeader || '')).toContain('psicolaria_rt=;');
+
+    // Token antigo deixa de funcionar na hora (JwtAuthGuard recarrega deletedAt/isActive do DB)
+    const meAfterDel = await request(app.getHttpServer())
+      .get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${freshAccess}`);
+    expect(meAfterDel.status).toBe(401);
+
+    // 6) Admin audit-logs com limit inválido não quebra (200 OK)
+    const auditSafe = await request(app.getHttpServer())
+      .get('/api/v1/profiles/admin/audit-logs?limit=abc')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(auditSafe.status).toBe(200);
+
+    // Remove usuário anonimizado do banco de teste
+    await prisma.user.deleteMany({ where: { id: reg.body.user.id } });
   });
 });

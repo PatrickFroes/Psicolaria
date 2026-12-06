@@ -137,6 +137,10 @@ export class ClinicalService {
       throw new ForbiddenException('Você só pode aceitar seus próprios contratos.');
     }
 
+    if (contract.acceptedAt) {
+      return contract;
+    }
+
     const updated = await this.prisma.therapeuticContract.update({
       where: { id: contractId },
       data: {
@@ -552,7 +556,9 @@ export class ClinicalService {
         ? input.payerCpf || null
         : this.encryption.decryptNullable(session.patient.cpfForReceiptsEnc);
 
-    const sessionDatePt = session.startsAt.toLocaleDateString('pt-BR');
+    const sessionDatePt = session.startsAt.toLocaleDateString('pt-BR', {
+      timeZone: 'America/Sao_Paulo',
+    });
     const modalityPt = session.modality === 'ONLINE' ? 'Online' : 'Presencial';
     const rawDescTemplate =
       input.serviceDescription ||
@@ -715,7 +721,11 @@ export class ClinicalService {
       doc.moveDown(1.2);
 
       doc.fontSize(11).fillColor('#111111').text(`Número do Documento: ${receipt.receiptNumber}`);
-      doc.text(`Data de Emissão: ${receipt.issuedAt.toLocaleDateString('pt-BR')}`);
+      doc.text(
+        `Data de Emissão: ${receipt.issuedAt.toLocaleDateString('pt-BR', {
+          timeZone: 'America/Sao_Paulo',
+        })}`,
+      );
       doc.text(
         `Regime Fiscal: ${
           receipt.taxRegime === TaxRegime.PJ_NFSE

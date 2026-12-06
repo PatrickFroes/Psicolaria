@@ -260,6 +260,9 @@ export class AftercareService {
     if (task.patientId !== user.patientProfileId) {
       throw new ForbiddenException('Você não pode alterar tarefas de outro paciente.');
     }
+    if (task.releaseAt > new Date()) {
+      throw new ForbiddenException('Esta atividade ainda não foi liberada.');
+    }
 
     const updated = await this.prisma.aftercareTask.update({
       where: { id: taskId },
@@ -286,6 +289,10 @@ export class AftercareService {
         ...(input.difficultyRating !== undefined
           ? { difficultyRating: input.difficultyRating }
           : {}),
+      },
+      include: {
+        psychologist: { select: { id: true, user: { select: { name: true } } } },
+        entries: { orderBy: { entryDate: 'desc' } },
       },
     });
 
@@ -325,6 +332,7 @@ export class AftercareService {
       include: {
         patient: { select: { id: true, user: { select: { name: true } } } },
         psychologist: { select: { id: true, user: { select: { name: true } } } },
+        entries: { orderBy: { entryDate: 'desc' } },
       },
     });
 
@@ -617,6 +625,13 @@ export class AftercareService {
     if (session.patientId !== user.patientProfileId) {
       throw new ForbiddenException('Você só pode preencher o check-in da sua própria sessão.');
     }
+    if (
+      session.status === 'CANCELLED_BY_PATIENT' ||
+      session.status === 'CANCELLED_BY_PSYCHOLOGIST' ||
+      session.status === 'NO_SHOW'
+    ) {
+      throw new BadRequestException('Não é possível enviar pauta para uma sessão cancelada.');
+    }
 
     const saved = await this.prisma.preSessionCheckIn.upsert({
       where: { sessionId: input.sessionId },
@@ -738,6 +753,9 @@ export class AftercareService {
     if (!task) throw new NotFoundException('Atividade não encontrada.');
     if (task.patientId !== user.patientProfileId) {
       throw new ForbiddenException('Você não pode adicionar registros em atividades de outro paciente.');
+    }
+    if (task.releaseAt > new Date()) {
+      throw new ForbiddenException('Esta atividade ainda não foi liberada.');
     }
     if (!task.allowMultipleEntries) {
       throw new BadRequestException('Esta atividade não está configurada para múltiplos registros.');

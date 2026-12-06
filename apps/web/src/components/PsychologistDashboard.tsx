@@ -598,7 +598,7 @@ export function PsychologistDashboard({
         text:
           err instanceof ApiError
             ? err.message
-            : 'Configure GOOGLE_CLIENT_ID no .env para ativar o Google Agenda + Meet.',
+            : 'A sincronização com o Google Agenda ainda não foi ativada neste ambiente.',
       });
     }
   }
@@ -718,15 +718,47 @@ export function PsychologistDashboard({
   }
 
   async function handleCompleteSession(sessionId: string) {
-    await apiFetch(`/scheduling/sessions/${sessionId}/status`, {
-      method: 'PATCH',
-      body: JSON.stringify({
-        status: 'COMPLETED',
-        paymentTrackingStatus: 'PAID_EXTERNALLY',
-      }),
-    });
-    setNotice({ type: 'ok', text: 'Sessão marcada como concluída e paga.' });
-    loadAll();
+    try {
+      await apiFetch(`/scheduling/sessions/${sessionId}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          status: 'COMPLETED',
+          paymentTrackingStatus: 'PAID_EXTERNALLY',
+        }),
+      });
+      setNotice({ type: 'ok', text: 'Sessão marcada como concluída e paga.' });
+      loadAll();
+    } catch (err) {
+      setNotice({
+        type: 'err',
+        text: err instanceof ApiError ? err.message : 'Não foi possível concluir a sessão.',
+      });
+    }
+  }
+
+  async function handleUpdateSessionStatus(
+    sessionId: string,
+    status: 'NO_SHOW' | 'CANCELLED_BY_PSYCHOLOGIST',
+  ) {
+    try {
+      await apiFetch(`/scheduling/sessions/${sessionId}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      });
+      setNotice({
+        type: 'ok',
+        text:
+          status === 'NO_SHOW'
+            ? 'Falta registrada na agenda.'
+            : 'Sessão cancelada e horário liberado na agenda.',
+      });
+      loadAll();
+    } catch (err) {
+      setNotice({
+        type: 'err',
+        text: err instanceof ApiError ? err.message : 'Não foi possível atualizar a sessão.',
+      });
+    }
   }
 
   const headerCopy: Record<typeof tab, { title: string; subtitle: string }> = {
@@ -820,7 +852,7 @@ export function PsychologistDashboard({
               <CheckCircle2 className="h-4 w-4 text-[#3a7d5a]" />
               Google Agenda &amp; FreeBusy
             </span>
-          ) : (
+          ) : user.googleOAuthConfigured ? (
             <button
               type="button"
               onClick={handleConnectGoogleCalendar}
@@ -829,7 +861,7 @@ export function PsychologistDashboard({
               <Calendar className="h-3.5 w-3.5" />
               Conectar Google Agenda
             </button>
-          )}
+          ) : null}
         </>
       }
     >
@@ -872,6 +904,7 @@ export function PsychologistDashboard({
             onCreateManualBlock={handleCreateManualBlock}
             onDeleteBlock={handleDeleteBlock}
             onCompleteSession={handleCompleteSession}
+            onUpdateSessionStatus={handleUpdateSessionStatus}
             onOpenPatient={(patientId) => {
               setPatientFocus({ patientId, subTab: 'brief' });
               setTab('patients');
@@ -1062,7 +1095,15 @@ export function PsychologistDashboard({
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <label htmlFor="cfg-crp" className="mb-1.5 block text-xs font-bold text-[#1a2420]">
-                      Número do CRP ({profileData?.crpStatus})
+                      Número do CRP (
+                      {profileData?.crpStatus === 'VERIFIED'
+                        ? 'Verificado'
+                        : profileData?.crpStatus === 'PENDING'
+                          ? 'Em análise'
+                          : profileData?.crpStatus === 'REJECTED'
+                            ? 'Rejeitado'
+                            : 'Não enviado'}
+                      )
                     </label>
                     <input
                       id="cfg-crp"

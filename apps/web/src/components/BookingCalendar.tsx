@@ -44,6 +44,8 @@ interface BookingCalendarProps {
   /** Dias da semana (0..6) em que o psicólogo possui atendimento configurado */
   activeWeekdays: number[];
   sessionType: 'REGULAR' | 'WELCOME_15MIN';
+  /** Duração efetiva da sessão (inclui combinado personalizado do paciente, quando houver) */
+  durationMinutes?: number;
   selectedSlotIso: string;
   onSelectSlot: (slotIso: string) => void;
 }
@@ -57,6 +59,7 @@ export function BookingCalendar({
   psychologistId,
   activeWeekdays,
   sessionType,
+  durationMinutes,
   selectedSlotIso,
   onSelectSlot,
 }: BookingCalendarProps) {
@@ -120,8 +123,10 @@ export function BookingCalendar({
     setLoadingSlots(true);
     onSelectSlotRef.current('');
 
+    const durQuery =
+      sessionType === 'REGULAR' && durationMinutes ? `&durationMinutes=${durationMinutes}` : '';
     apiFetch<{ slots: Array<{ startsAt: string; endsAt: string; label: string }> }>(
-      `/scheduling/psychologists/${psychologistId}/available-slots?date=${selectedDateKey}&sessionType=${sessionType}`,
+      `/scheduling/psychologists/${psychologistId}/available-slots?date=${selectedDateKey}&sessionType=${sessionType}${durQuery}`,
     )
       .then((res) => {
         if (!cancelled) setSlots(res.slots);
@@ -136,7 +141,7 @@ export function BookingCalendar({
     return () => {
       cancelled = true;
     };
-  }, [psychologistId, selectedDateKey, sessionType]);
+  }, [psychologistId, selectedDateKey, sessionType, durationMinutes]);
 
   const calendarCells = useMemo(() => {
     const firstDay = new Date(viewYear, viewMonth, 1);

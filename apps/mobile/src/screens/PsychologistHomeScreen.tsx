@@ -155,6 +155,44 @@ export function PsychologistAgendaScreen({
     }
   }
 
+  async function handleMarkNoShow(sessionId: string) {
+    try {
+      await mobileFetch(`/scheduling/sessions/${sessionId}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: 'NO_SHOW' }),
+      });
+      Alert.alert('Atualizado', 'Falta registrada na agenda.');
+      await handleFullRefresh();
+    } catch (err) {
+      Alert.alert('Erro', err instanceof Error ? err.message : 'Falha ao atualizar.');
+    }
+  }
+
+  function handleCancelPsychologistSession(session: SessionItem) {
+    Alert.alert(
+      'Cancelar sessão?',
+      `Deseja cancelar a sessão de ${session.patient.name} em ${formatDateTime(session.startsAt)}?`,
+      [
+        { text: 'Voltar', style: 'cancel' },
+        {
+          text: 'Sim, cancelar',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await mobileFetch(`/scheduling/sessions/${session.id}/status`, {
+                method: 'PATCH',
+                body: JSON.stringify({ status: 'CANCELLED_BY_PSYCHOLOGIST' }),
+              });
+              await handleFullRefresh();
+            } catch (err) {
+              Alert.alert('Erro', err instanceof Error ? err.message : 'Falha ao cancelar.');
+            }
+          },
+        },
+      ],
+    );
+  }
+
   async function handleQuickBlockSlot(slot: { startsAt: string; endsAt: string; label: string }) {
     setSavingBlock(true);
     try {
@@ -355,9 +393,25 @@ export function PsychologistAgendaScreen({
             </TouchableOpacity>
           ) : null}
           {!isCompleted && !isCancelled && (
-            <TouchableOpacity style={styles.softBtn} onPress={() => handleComplete(s.id)}>
-              <Text style={styles.softBtnText}>Concluir</Text>
-            </TouchableOpacity>
+            <>
+              <TouchableOpacity style={styles.softBtn} onPress={() => handleComplete(s.id)}>
+                <Text style={styles.softBtnText}>Concluir</Text>
+              </TouchableOpacity>
+              {s.status !== 'NO_SHOW' && (
+                <TouchableOpacity
+                  style={styles.smallOutlineBtn}
+                  onPress={() => handleMarkNoShow(s.id)}
+                >
+                  <Text style={styles.smallOutlineBtnText}>Falta</Text>
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity
+                style={[styles.smallOutlineBtn, { borderColor: '#E5B4B4' }]}
+                onPress={() => handleCancelPsychologistSession(s)}
+              >
+                <Text style={[styles.smallOutlineBtnText, { color: COLORS.danger }]}>Cancelar</Text>
+              </TouchableOpacity>
+            </>
           )}
         </View>
       </View>
@@ -2024,7 +2078,7 @@ export function PsychologistPatientsScreen({
                 <View key={s.id} style={[styles.entryBox, { marginTop: 8 }]}>
                   <View style={styles.rowBetween}>
                     <Text style={styles.entryDate}>{formatDateTime(s.startsAt)}</Text>
-                    <Text style={styles.pill}>{s.status}</Text>
+                    <Text style={styles.pill}>{AGENDA_STATUS_LABELS[s.status] || s.status}</Text>
                   </View>
                   <Text style={styles.smallText}>
                     {formatBRL(s.priceCents)} • {s.durationMinutes} min •{' '}

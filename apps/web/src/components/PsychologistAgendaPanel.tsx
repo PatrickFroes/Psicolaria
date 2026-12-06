@@ -10,9 +10,12 @@ import {
   ListFilter,
   Lock,
   Search,
+  UserX,
   Video,
+  XCircle,
 } from 'lucide-react';
 import { toLocalDateKey } from './BookingCalendar';
+import { NativeModal } from './NativeModal';
 import { SessionsCalendar } from './SessionsCalendar';
 
 export interface AgendaSessionItem {
@@ -86,6 +89,7 @@ export function PsychologistAgendaPanel({
   onCreateManualBlock,
   onDeleteBlock,
   onCompleteSession,
+  onUpdateSessionStatus,
   onOpenPatient,
   onOpenReceipt,
   onOpenAvailability,
@@ -109,6 +113,10 @@ export function PsychologistAgendaPanel({
   onCreateManualBlock: (e: React.FormEvent) => void;
   onDeleteBlock: (blockId: string) => void;
   onCompleteSession: (sessionId: string) => void;
+  onUpdateSessionStatus?: (
+    sessionId: string,
+    status: 'NO_SHOW' | 'CANCELLED_BY_PSYCHOLOGIST',
+  ) => void;
   onOpenPatient: (patientId: string) => void;
   onOpenReceipt: (patientId: string, sessionId: string) => void;
   onOpenAvailability: () => void;
@@ -120,6 +128,7 @@ export function PsychologistAgendaPanel({
   const [searchQuery, setSearchQuery] = useState('');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [blockPanelOpen, setBlockPanelOpen] = useState(false);
+  const [confirmCancelSession, setConfirmCancelSession] = useState<AgendaSessionItem | null>(null);
 
   const nowMs = Date.now();
   const todayDate = new Date();
@@ -332,15 +341,39 @@ export function PsychologistAgendaPanel({
             </button>
           )}
           {!isCompleted && !isCancelled && (
-            <button
-              type="button"
-              onClick={() => onCompleteSession(s.id)}
-              className="inline-flex items-center gap-1 rounded-[8px] bg-[#f0ede8] px-2.5 py-1.5 text-xs font-semibold text-[#1a2420] hover:bg-[#e4e0da]"
-              title="Marcar sessão como concluída e paga"
-            >
-              <CheckCircle2 className="h-3.5 w-3.5 text-[#3a7d5a]" />
-              Concluir
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => onCompleteSession(s.id)}
+                className="inline-flex items-center gap-1 rounded-[8px] bg-[#f0ede8] px-2.5 py-1.5 text-xs font-semibold text-[#1a2420] hover:bg-[#e4e0da]"
+                title="Marcar sessão como concluída e paga"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5 text-[#3a7d5a]" />
+                Concluir
+              </button>
+              {onUpdateSessionStatus && s.status !== 'NO_SHOW' && (
+                <button
+                  type="button"
+                  onClick={() => onUpdateSessionStatus(s.id, 'NO_SHOW')}
+                  className="inline-flex items-center gap-1 rounded-[8px] border border-[#e4e0da] bg-white px-2 py-1.5 text-xs font-semibold text-[#6b7b75] hover:border-[#c47c2b] hover:text-[#9a5f17]"
+                  title="Registrar falta do paciente"
+                >
+                  <UserX className="h-3.5 w-3.5" />
+                  Falta
+                </button>
+              )}
+              {onUpdateSessionStatus && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmCancelSession(s)}
+                  className="inline-flex items-center gap-1 rounded-[8px] border border-[#c0392b]/25 bg-white px-2 py-1.5 text-xs font-semibold text-[#c0392b] hover:bg-[#fdecea]"
+                  title="Cancelar esta sessão"
+                >
+                  <XCircle className="h-3.5 w-3.5" />
+                  Cancelar
+                </button>
+              )}
+            </>
           )}
         </div>
       </div>
@@ -697,6 +730,50 @@ export function PsychologistAgendaPanel({
           </div>
         </div>
       )}
+
+      <NativeModal
+        open={Boolean(confirmCancelSession)}
+        onClose={() => setConfirmCancelSession(null)}
+        title="Confirmar cancelamento"
+      >
+        {confirmCancelSession && (
+          <div className="space-y-4 text-sm text-[#6b7b75]">
+            <p>
+              Deseja cancelar a sessão de{' '}
+              <strong className="text-[#1a2420]">{confirmCancelSession.patient.name}</strong> em{' '}
+              <strong className="text-[#1a2420]">
+                {new Date(confirmCancelSession.startsAt).toLocaleString('pt-BR', {
+                  day: '2-digit',
+                  month: '2-digit',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+              </strong>
+              ? O horário ficará livre novamente na sua agenda.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmCancelSession(null)}
+                className="psi-btn-secondary px-4 py-2 text-xs"
+              >
+                Voltar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const id = confirmCancelSession.id;
+                  setConfirmCancelSession(null);
+                  onUpdateSessionStatus?.(id, 'CANCELLED_BY_PSYCHOLOGIST');
+                }}
+                className="rounded-[10px] bg-[#c0392b] px-4 py-2 text-xs font-bold text-white hover:bg-[#a93226]"
+              >
+                Sim, cancelar sessão
+              </button>
+            </div>
+          </div>
+        )}
+      </NativeModal>
     </div>
   );
 }

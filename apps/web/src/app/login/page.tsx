@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Eye, EyeOff, Lock, Mail } from 'lucide-react';
 import { BrandLogo } from '@/components/Navbar';
 import { ApiError, apiFetch } from '@/lib/api';
@@ -33,12 +33,25 @@ function GoogleGIcon() {
 
 export default function LoginPage() {
   const router = useRouter();
-  const { applyAccessToken } = useAuth();
+  const { user, loading: authLoading, applyAccessToken } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [googleConfigured, setGoogleConfigured] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!authLoading && user) {
+      router.replace('/dashboard');
+    }
+  }, [authLoading, user, router]);
+
+  useEffect(() => {
+    apiFetch<{ configured: boolean }>('/auth/google/status', {}, false)
+      .then((res) => setGoogleConfigured(Boolean(res.configured)))
+      .catch(() => setGoogleConfigured(false));
+  }, []);
 
   async function submitCredentials(targetEmail: string, targetPassword: string) {
     setError(null);
@@ -102,8 +115,8 @@ export default function LoginPage() {
             Entre no seu espaço Psicolaria.
           </h1>
           <p className="mt-5 text-[1rem] leading-[1.7] text-[#6b7b75]">
-            Acesso protegido por Argon2id, tokens rotativos e criptografia AES-256-GCM. Entre com
-            e-mail e senha ou continue com sua conta Google.
+            Acesso seguro e confidencial para pacientes e psicólogos. Entre com seu e-mail e senha
+            para acompanhar suas sessões, mensagens e Aftercare.
           </p>
         </div>
 
@@ -168,59 +181,74 @@ export default function LoginPage() {
             </button>
           </form>
 
-          <div className="my-5 flex items-center gap-4 text-xs text-[#6b7b75]">
-            <span className="h-px flex-1 bg-[#e4e0da]" />
-            <span>ou</span>
-            <span className="h-px flex-1 bg-[#e4e0da]" />
-          </div>
+          {googleConfigured && (
+            <>
+              <div className="my-5 flex items-center gap-4 text-xs text-[#6b7b75]">
+                <span className="h-px flex-1 bg-[#e4e0da]" />
+                <span>ou</span>
+                <span className="h-px flex-1 bg-[#e4e0da]" />
+              </div>
 
-          <button
-            type="button"
-            onClick={handleGoogleLogin}
-            className="flex min-h-[44px] w-full items-center justify-center gap-3 rounded-[10px] border border-[#e4e0da] bg-white/90 text-sm font-bold text-[#1a2420] transition hover:bg-[#f5f3ef]"
-          >
-            <GoogleGIcon />
-            <span>Continuar com Google</span>
-          </button>
+              <button
+                type="button"
+                onClick={handleGoogleLogin}
+                className="flex min-h-[44px] w-full items-center justify-center gap-3 rounded-[10px] border border-[#e4e0da] bg-white/90 text-sm font-bold text-[#1a2420] transition hover:bg-[#f5f3ef]"
+              >
+                <GoogleGIcon />
+                <span>Continuar com Google</span>
+              </button>
+            </>
+          )}
 
-          {error ? (
+          {error && (
             <div
               role="alert"
               className="mt-4 rounded-[10px] border border-[#c0392b]/20 bg-[#fdecea] px-4 py-3 text-xs leading-relaxed text-[#7a3434]"
             >
-              <strong className="block font-bold">Atenção</strong>
+              <strong className="block font-bold">Não foi possível entrar</strong>
               {error}
             </div>
-          ) : (
-            <div className="mt-5 rounded-[10px] border border-[#e4e0da] bg-[#eef3f2]/75 px-4 py-3.5 text-xs text-[#6b7b75]">
-              <strong className="mb-2 block text-[0.82rem] font-bold text-[#1a2420]">
-                Acesso rápido para demonstração (Hotmilk)
-              </strong>
-              <div className="grid gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => submitCredentials('mariana@paciente.com', 'Paciente@123')}
-                  className="rounded-[8px] border border-[#e4e0da] bg-white px-3 py-2 text-left text-xs text-[#1a2420] transition hover:border-[#2d4a3e]"
-                >
-                  <strong>Paciente:</strong> Mariana Oliveira (Aftercare + Chat + Recibo)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => submitCredentials('ana.mendes@psicolaria.com.br', 'Psicologo@123')}
-                  className="rounded-[8px] border border-[#e4e0da] bg-white px-3 py-2 text-left text-xs text-[#1a2420] transition hover:border-[#2d4a3e]"
-                >
-                  <strong>Psicóloga:</strong> Dra. Ana Clara Mendes (CRP 08/24190)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => submitCredentials('admin@psicolaria.com.br', 'Admin@1234')}
-                  className="rounded-[8px] border border-[#e4e0da] bg-white px-3 py-2 text-left text-xs text-[#1a2420] transition hover:border-[#2d4a3e]"
-                >
-                  <strong>Admin:</strong> Verificação CRP &amp; Auditoria
-                </button>
-              </div>
-            </div>
           )}
+
+          <div className="mt-5 rounded-[10px] border border-[#e4e0da] bg-[#eef3f2]/75 px-4 py-3.5 text-xs text-[#6b7b75]">
+            <strong className="mb-2 block text-[0.82rem] font-bold text-[#1a2420]">
+              Acesso rápido para demonstração
+            </strong>
+            <div className="grid gap-1.5">
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => submitCredentials('mariana@paciente.com', 'Paciente@123')}
+                className="rounded-[8px] border border-[#e4e0da] bg-white px-3 py-2 text-left text-xs text-[#1a2420] transition hover:border-[#2d4a3e] disabled:opacity-60"
+              >
+                <strong>Paciente 1:</strong> Mariana Oliveira (Aftercare + Chat + Recibo)
+              </button>
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => submitCredentials('bruno@paciente.com', 'Paciente@123')}
+                className="rounded-[8px] border border-[#e4e0da] bg-white px-3 py-2 text-left text-xs text-[#1a2420] transition hover:border-[#2d4a3e] disabled:opacity-60"
+              >
+                <strong>Paciente 2:</strong> Bruno Almeida (Aftercare Contínuo + 60 min)
+              </button>
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => submitCredentials('ana.mendes@psicolaria.com.br', 'Psicologo@123')}
+                className="rounded-[8px] border border-[#e4e0da] bg-white px-3 py-2 text-left text-xs text-[#1a2420] transition hover:border-[#2d4a3e] disabled:opacity-60"
+              >
+                <strong>Psicóloga:</strong> Dra. Ana Clara Mendes (CRP 08/24190)
+              </button>
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => submitCredentials('admin@psicolaria.com.br', 'Admin@1234')}
+                className="rounded-[8px] border border-[#e4e0da] bg-white px-3 py-2 text-left text-xs text-[#1a2420] transition hover:border-[#2d4a3e] disabled:opacity-60"
+              >
+                <strong>Admin:</strong> Verificação CRP &amp; Auditoria
+              </button>
+            </div>
+          </div>
 
           <p className="mt-5 text-xs text-[#6b7b75]">
             Ainda não tem conta?{' '}

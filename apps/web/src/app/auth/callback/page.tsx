@@ -9,7 +9,7 @@ import { useAuth } from '@/lib/auth-context';
 
 export default function GoogleAuthCallbackPage() {
   const router = useRouter();
-  const { applyAccessToken } = useAuth();
+  const { applyAccessToken, refreshMe } = useAuth();
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
   const [role, setRole] = useState<'PATIENT' | 'PSYCHOLOGIST'>('PATIENT');
   const [birthDate, setBirthDate] = useState('');
@@ -54,6 +54,7 @@ export default function GoogleAuthCallbackPage() {
           acceptedTerms,
         }),
       });
+      await refreshMe();
       router.replace('/dashboard');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao concluir cadastro.');

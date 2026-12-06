@@ -15,7 +15,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import {
-  MOBILE_API_ORIGIN,
+  MOBILE_WEB_ORIGIN,
   mobileFetch,
   mobileUploadMultipart,
   resolveMediaUrl,
@@ -249,9 +249,8 @@ export function PsychologistProfileScreen({
 
   async function handleSharePublicLink() {
     if (!profile?.slug) return;
-    const webOrigin = MOBILE_API_ORIGIN.replace(':3333', ':3000');
     await Share.share({
-      message: `Conheça meu perfil profissional na Psicolaria: ${webOrigin}/p/${profile.slug}`,
+      message: `Conheça meu perfil profissional na Psicolaria: ${MOBILE_WEB_ORIGIN}/p/${profile.slug}`,
     });
   }
 
@@ -268,7 +267,16 @@ export function PsychologistProfileScreen({
         <View style={styles.rowBetween}>
           <Text style={styles.cardTitle}>Identidade & Mídia</Text>
           {profile?.crpStatus ? (
-            <Text style={styles.pill}>CRP: {profile.crpStatus}</Text>
+            <Text style={styles.pill}>
+              CRP:{' '}
+              {profile.crpStatus === 'VERIFIED'
+                ? 'Verificado'
+                : profile.crpStatus === 'PENDING'
+                  ? 'Em análise'
+                  : profile.crpStatus === 'REJECTED'
+                    ? 'Rejeitado'
+                    : 'Pendente'}
+            </Text>
           ) : null}
         </View>
 

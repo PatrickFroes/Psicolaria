@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Alert,
   KeyboardAvoidingView,
@@ -32,10 +32,19 @@ export function AuthScreen({
   const [role, setRole] = useState<'PATIENT' | 'PSYCHOLOGIST'>('PATIENT');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [birthDate, setBirthDate] = useState('1996-06-14');
+  const [birthDate, setBirthDate] = useState('');
   const [password, setPassword] = useState('');
-  const [acceptedTerms, setAcceptedTerms] = useState(true);
+  const [crpNumber, setCrpNumber] = useState('');
+  const [inviteCode, setInviteCode] = useState('');
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [googleConfigured, setGoogleConfigured] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    mobileFetch<{ configured: boolean }>('/auth/google/status')
+      .then((res) => setGoogleConfigured(Boolean(res?.configured)))
+      .catch(() => setGoogleConfigured(false));
+  }, []);
 
   async function doLogin(targetEmail: string, targetPassword: string) {
     setBusy(true);
@@ -63,20 +72,32 @@ export function AuthScreen({
       Alert.alert('Termos', 'Aceite os Termos de Uso e Política de Privacidade para continuar.');
       return;
     }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(birthDate.trim())) {
+      Alert.alert('Data de nascimento', 'Informe sua data de nascimento no formato AAAA-MM-DD (ex: 1996-06-14).');
+      return;
+    }
     setBusy(true);
     try {
+      const payload: Record<string, unknown> = {
+        name: name.trim(),
+        email: email.trim(),
+        birthDate: birthDate.trim(),
+        password,
+        role,
+        acceptedTerms: true,
+      };
+      if (role === 'PSYCHOLOGIST' && crpNumber.trim()) {
+        payload.crpNumber = crpNumber.trim();
+      }
+      if (role === 'PATIENT' && inviteCode.trim()) {
+        payload.inviteCode = inviteCode.trim().toUpperCase();
+      }
+
       const res = await mobileFetch<{ accessToken: string; refreshToken: string }>(
         '/auth/register',
         {
           method: 'POST',
-          body: JSON.stringify({
-            name: name.trim(),
-            email: email.trim(),
-            birthDate: birthDate.trim(),
-            password,
-            role,
-            acceptedTerms: true,
-          }),
+          body: JSON.stringify(payload),
         },
       );
       setMobileAccessToken(res.accessToken);
@@ -97,7 +118,9 @@ export function AuthScreen({
     } catch (err) {
       Alert.alert(
         'Google OAuth',
-        err instanceof Error ? err.message : 'Configure GOOGLE_CLIENT_ID no backend.',
+        err instanceof Error
+          ? err.message
+          : 'O login com Google ainda não foi ativado neste ambiente.',
       );
     }
   }
@@ -202,19 +225,47 @@ export function AuthScreen({
             secureTextEntry
             value={password}
             onChangeText={setPassword}
-            placeholder="••••••••"
+            placeholder={
+              authMode === 'REGISTER' ? 'Mín. 8 caracteres, Aa + número' : '••••••••'
+            }
             placeholderTextColor={COLORS.subtle}
           />
 
           {authMode === 'REGISTER' && (
-            <View style={styles.switchRow}>
-              <Switch
-                value={acceptedTerms}
-                onValueChange={setAcceptedTerms}
-                trackColor={{ true: COLORS.primary }}
-              />
-              <Text style={styles.smallText}>Aceito os Termos e Política LGPD</Text>
-            </View>
+            <>
+              {role === 'PSYCHOLOGIST' ? (
+                <>
+                  <Text style={styles.label}>CRP (opcional agora)</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={crpNumber}
+                    onChangeText={setCrpNumber}
+                    placeholder="Ex: 08/12345"
+                    placeholderTextColor={COLORS.subtle}
+                  />
+                </>
+              ) : (
+                <>
+                  <Text style={styles.label}>Código do seu psicólogo (opcional)</Text>
+                  <TextInput
+                    style={styles.input}
+                    autoCapitalize="characters"
+                    value={inviteCode}
+                    onChangeText={setInviteCode}
+                    placeholder="Ex: PSI-DRAANA"
+                    placeholderTextColor={COLORS.subtle}
+                  />
+                </>
+              )}
+              <View style={styles.switchRow}>
+                <Switch
+                  value={acceptedTerms}
+                  onValueChange={setAcceptedTerms}
+                  trackColor={{ true: COLORS.primary }}
+                />
+                <Text style={styles.smallText}>Aceito os Termos e Política LGPD</Text>
+              </View>
+            </>
           )}
 
           <TouchableOpacity
@@ -231,9 +282,11 @@ export function AuthScreen({
             </Text>
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.outlineBtn} onPress={handleGoogleOAuth}>
-            <Text style={styles.outlineBtnText}>Continuar com Google</Text>
-          </TouchableOpacity>
+          {googleConfigured && (
+            <TouchableOpacity style={styles.outlineBtn} onPress={handleGoogleOAuth}>
+              <Text style={styles.outlineBtnText}>Continuar com Google</Text>
+            </TouchableOpacity>
+          )}
 
           {onExploreGuest && (
             <TouchableOpacity

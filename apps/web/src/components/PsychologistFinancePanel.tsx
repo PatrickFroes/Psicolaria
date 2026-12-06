@@ -29,6 +29,21 @@ export interface FinancePatient {
   aftercareStats: { completionRate: number };
 }
 
+const FINANCE_SESSION_LABELS: Record<string, string> = {
+  SCHEDULED: 'Agendada',
+  CONFIRMED: 'Confirmada',
+  COMPLETED: 'Concluída',
+  CANCELLED_BY_PATIENT: 'Cancelada (paciente)',
+  CANCELLED_BY_PSYCHOLOGIST: 'Cancelada (psicólogo)',
+  NO_SHOW: 'Falta',
+};
+
+const FINANCE_PAYMENT_LABELS: Record<string, string> = {
+  PAID_EXTERNALLY: 'Pago',
+  PENDING: 'Pendente',
+  NOT_APPLICABLE: 'Isento / Gratuito',
+};
+
 function formatBRL(cents: number) {
   return (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
@@ -133,6 +148,11 @@ export function PsychologistFinancePanel({
             : `Sessão de ${session.patient.name} retornada para pendente.`,
       });
       await onReload();
+    } catch {
+      onNotify({
+        type: 'err',
+        text: 'Não foi possível atualizar o status de pagamento. Tente novamente.',
+      });
     } finally {
       setUpdatingId(null);
     }
@@ -152,8 +172,8 @@ export function PsychologistFinancePanel({
       .map((s) => [
         new Date(s.startsAt).toLocaleDateString('pt-BR'),
         `"${s.patient.name.replace(/"/g, '""')}"`,
-        s.status,
-        s.paymentTrackingStatus,
+        FINANCE_SESSION_LABELS[s.status] || s.status,
+        FINANCE_PAYMENT_LABELS[s.paymentTrackingStatus] || s.paymentTrackingStatus,
         (s.priceCents / 100).toFixed(2).replace('.', ','),
         s.receipt?.receiptNumber || 'NAO_EMITIDO',
       ]);
@@ -314,7 +334,7 @@ export function PsychologistFinancePanel({
                       isPaid ? 'bg-[#e6f4ec] text-[#3a7d5a]' : 'bg-[#fef3e2] text-[#c47c2b]'
                     }`}
                   >
-                    {isPaid ? 'Pago' : s.paymentTrackingStatus}
+                    {FINANCE_PAYMENT_LABELS[s.paymentTrackingStatus] || s.paymentTrackingStatus}
                   </span>
                 </div>
                 <div className="mt-3 flex flex-wrap gap-2">
@@ -388,7 +408,7 @@ export function PsychologistFinancePanel({
                             : 'bg-[#fef3e2] text-[#c47c2b]'
                         }`}
                       >
-                        {isPaid ? 'Pago' : s.paymentTrackingStatus}
+                        {FINANCE_PAYMENT_LABELS[s.paymentTrackingStatus] || s.paymentTrackingStatus}
                       </span>
                     </td>
                     <td className="py-3 pr-4 text-[#6b7b75]">

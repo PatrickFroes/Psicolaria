@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as WebBrowser from 'expo-web-browser';
-import { MOBILE_API_ORIGIN, mobileFetch, setBiometricLockEnabled } from '../lib/api';
+import { MOBILE_WEB_ORIGIN, mobileFetch, setBiometricLockEnabled } from '../lib/api';
 import { CARD_SHADOW, COLORS } from '../theme';
 import { APPROACH_OPTIONS, SPECIALTY_OPTIONS, UserMe } from '../types';
 
@@ -118,7 +118,9 @@ export function AccountScreen({
     } catch (err) {
       Alert.alert(
         'Google Agenda',
-        err instanceof Error ? err.message : 'Configure GOOGLE_CLIENT_ID no backend.',
+        err instanceof Error
+          ? err.message
+          : 'A sincronização automática com o Google Agenda ainda não está ativa neste ambiente.',
       );
     }
   }
@@ -172,9 +174,8 @@ export function AccountScreen({
   async function handleSharePublicPage() {
     const slug = user.psychologistProfile?.slug;
     if (!slug) return;
-    const webOrigin = MOBILE_API_ORIGIN.replace(':3333', ':3000');
     await Share.share({
-      message: `Conheça meu perfil e agende sua sessão na Psicolaria: ${webOrigin}/p/${slug}`,
+      message: `Conheça meu perfil e agende sua sessão na Psicolaria: ${MOBILE_WEB_ORIGIN}/p/${slug}`,
     });
   }
 

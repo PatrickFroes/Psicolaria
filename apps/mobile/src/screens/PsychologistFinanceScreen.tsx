@@ -14,6 +14,21 @@ import { mobileFetch, shareTextFile } from '../lib/api';
 import { CARD_SHADOW, COLORS, formatBRL, formatShortDate } from '../theme';
 import { PsychologistPatientCard, SessionItem } from '../types';
 
+const MOBILE_FINANCE_SESSION_LABELS: Record<string, string> = {
+  SCHEDULED: 'Agendada',
+  CONFIRMED: 'Confirmada',
+  COMPLETED: 'Concluída',
+  CANCELLED_BY_PATIENT: 'Cancelada (paciente)',
+  CANCELLED_BY_PSYCHOLOGIST: 'Cancelada (psicólogo)',
+  NO_SHOW: 'Falta',
+};
+
+const MOBILE_FINANCE_PAYMENT_LABELS: Record<string, string> = {
+  PAID_EXTERNALLY: 'Pago',
+  PENDING: 'Pendente',
+  NOT_APPLICABLE: 'Gratuito',
+};
+
 export function PsychologistFinanceScreen({
   sessions,
   patients,
@@ -87,8 +102,8 @@ export function PsychologistFinanceScreen({
         .map((s) => [
           new Date(s.startsAt).toLocaleDateString('pt-BR'),
           `"${s.patient.name.replace(/"/g, '""')}"`,
-          s.status,
-          s.paymentTrackingStatus,
+          MOBILE_FINANCE_SESSION_LABELS[s.status] || s.status,
+          MOBILE_FINANCE_PAYMENT_LABELS[s.paymentTrackingStatus] || s.paymentTrackingStatus,
           (s.priceCents / 100).toFixed(2).replace('.', ','),
           s.receipt?.receiptNumber || 'NAO_EMITIDO',
         ]);
@@ -234,7 +249,7 @@ export function PsychologistFinanceScreen({
                       : { backgroundColor: COLORS.accentSoft, color: '#9A5F17' },
                   ]}
                 >
-                  {isPaid ? 'Pago' : s.paymentTrackingStatus}
+                  {MOBILE_FINANCE_PAYMENT_LABELS[s.paymentTrackingStatus] || s.paymentTrackingStatus}
                 </Text>
               </View>
 

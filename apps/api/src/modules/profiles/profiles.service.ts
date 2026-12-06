@@ -434,7 +434,11 @@ export class ProfilesService {
         },
       }),
       this.prisma.careRelationship.findMany({
-        where: { psychologistId: psychologistProfileId, status: 'ACTIVE' },
+        where: {
+          psychologistId: psychologistProfileId,
+          status: 'ACTIVE',
+          patient: { user: { isActive: true, deletedAt: null } },
+        },
         orderBy: { updatedAt: 'desc' },
         include: {
           patient: {
@@ -666,7 +670,11 @@ export class ProfilesService {
 
   async getMyPsychologists(patientProfileId: string) {
     const relations = await this.prisma.careRelationship.findMany({
-      where: { patientId: patientProfileId, status: 'ACTIVE' },
+      where: {
+        patientId: patientProfileId,
+        status: 'ACTIVE',
+        psychologist: { user: { isActive: true, deletedAt: null } },
+      },
       include: {
         psychologist: {
           select: {
@@ -768,10 +776,10 @@ export class ProfilesService {
   ) {
     const psychologist = await this.prisma.psychologistProfile.findUnique({
       where: { inviteCode: inviteCode.trim().toUpperCase() },
-      include: { user: { select: { name: true, isActive: true } } },
+      include: { user: { select: { name: true, isActive: true, deletedAt: true } } },
     });
 
-    if (!psychologist || !psychologist.user.isActive) {
+    if (!psychologist || !psychologist.user.isActive || psychologist.user.deletedAt) {
       throw new NotFoundException('Código de convite inválido.');
     }
 

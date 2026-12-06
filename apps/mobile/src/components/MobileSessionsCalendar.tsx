@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { CARD_SHADOW, COLORS, toLocalDateKey } from '../theme';
@@ -46,6 +46,13 @@ export function MobileSessionsCalendar({
 
   const [viewYear, setViewYear] = useState(initialDate.getFullYear());
   const [viewMonth, setViewMonth] = useState(initialDate.getMonth());
+
+  useEffect(() => {
+    const parsed = new Date(`${selectedDateKey}T12:00:00`);
+    if (Number.isNaN(parsed.getTime())) return;
+    setViewYear(parsed.getFullYear());
+    setViewMonth(parsed.getMonth());
+  }, [selectedDateKey]);
 
   const sessionsByDay = useMemo(() => {
     const map = new Map<string, MobileCalendarSession[]>();

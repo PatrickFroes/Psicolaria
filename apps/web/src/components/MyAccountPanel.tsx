@@ -115,15 +115,22 @@ export function MyAccountPanel({
         text:
           err instanceof ApiError
             ? err.message
-            : 'Configure GOOGLE_CLIENT_ID no .env para conectar o Google Agenda.',
+            : 'A sincronização automática com o Google Agenda ainda não foi ativada neste ambiente.',
       });
     }
   }
 
   async function handleDisconnectCalendar() {
-    await apiFetch('/integrations/google-calendar/disconnect', { method: 'DELETE' });
-    await onRefreshUser();
-    onNotify({ type: 'ok', text: 'Google Agenda desconectado e tokens revogados com segurança!' });
+    try {
+      await apiFetch('/integrations/google-calendar/disconnect', { method: 'DELETE' });
+      await onRefreshUser();
+      onNotify({ type: 'ok', text: 'Google Agenda desconectado e tokens revogados com segurança!' });
+    } catch (err) {
+      onNotify({
+        type: 'err',
+        text: err instanceof ApiError ? err.message : 'Não foi possível desconectar o Google Agenda.',
+      });
+    }
   }
 
   async function handleChangeCalendarPrivacy(mode: 'DISCREET' | 'STANDARD') {
@@ -145,7 +152,11 @@ export function MyAccountPanel({
   }
 
   async function handleLogoutAllDevices() {
-    await apiFetch('/auth/logout-all', { method: 'POST', body: JSON.stringify({}) });
+    try {
+      await apiFetch('/auth/logout-all', { method: 'POST', body: JSON.stringify({}) });
+    } catch {
+      // garante encerramento local mesmo se o token já tiver expirado
+    }
     await logout();
     router.push('/login');
   }
@@ -371,7 +382,7 @@ export function MyAccountPanel({
                 Desconectar e revogar acesso Google
               </button>
             </div>
-          ) : (
+          ) : user.googleOAuthConfigured ? (
             <div className="space-y-3">
               <p className="text-xs leading-relaxed text-[#6b7b75]">
                 Conecte sua conta Google para adicionar automaticamente suas sessões e gerar links
@@ -385,6 +396,16 @@ export function MyAccountPanel({
                 <Calendar className="h-3.5 w-3.5" />
                 Conectar Google Agenda
               </button>
+            </div>
+          ) : (
+            <div className="rounded-[10px] border border-[#e4e0da] bg-[#faf8f5] p-3.5 text-xs leading-relaxed text-[#6b7b75]">
+              <p className="font-semibold text-[#1a2420]">
+                Integração automática opcional em preparação
+              </p>
+              <p className="mt-1">
+                Você já pode adicionar qualquer sessão à sua agenda baixando o convite{' '}
+                <strong>.ICS</strong> diretamente em Minhas Sessões.
+              </p>
             </div>
           )}
         </section>

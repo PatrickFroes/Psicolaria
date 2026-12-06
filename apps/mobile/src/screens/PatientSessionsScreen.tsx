@@ -25,6 +25,15 @@ import {
 } from '../theme';
 import { LinkedPsychologistItem, PsychologistSummary, SessionItem } from '../types';
 
+const PATIENT_MOBILE_STATUS_LABELS: Record<string, string> = {
+  SCHEDULED: 'Agendada',
+  CONFIRMED: 'Confirmada',
+  COMPLETED: 'Concluída',
+  CANCELLED_BY_PATIENT: 'Cancelada por você',
+  CANCELLED_BY_PSYCHOLOGIST: 'Cancelada pelo psicólogo',
+  NO_SHOW: 'Falta',
+};
+
 export function PatientSessionsScreen({
   sessions,
   linkedPsychologists,
@@ -74,7 +83,9 @@ export function PatientSessionsScreen({
     } catch (err) {
       Alert.alert(
         'Google Agenda',
-        err instanceof Error ? err.message : 'Configure as credenciais Google no backend.',
+        err instanceof Error
+          ? err.message
+          : 'A sincronização automática com o Google Agenda ainda não está ativa neste ambiente.',
       );
     }
   }
@@ -164,11 +175,12 @@ export function PatientSessionsScreen({
 
   const renderSessionCard = (s: SessionItem) => {
     const isUpcoming = s.status === 'SCHEDULED' || s.status === 'CONFIRMED';
+    const isFuture = new Date(s.startsAt).getTime() > Date.now();
     return (
       <View key={s.id} style={[styles.card, CARD_SHADOW]}>
         <View style={styles.rowBetween}>
           <Text style={styles.cardTitle}>{s.psychologist.name}</Text>
-          <Text style={styles.statusBadge}>{s.status}</Text>
+          <Text style={styles.statusBadge}>{PATIENT_MOBILE_STATUS_LABELS[s.status] || s.status}</Text>
         </View>
         <Text style={styles.smallText}>
           {formatDateTime(s.startsAt)} • {s.durationMinutes} min •{' '}
@@ -209,12 +221,14 @@ export function PatientSessionsScreen({
               >
                 <Text style={styles.smallOutlineBtnText}>Pauta</Text>
               </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.dangerMiniBtn}
-                onPress={() => handleCancelSession(s)}
-              >
-                <Text style={styles.dangerMiniText}>Cancelar</Text>
-              </TouchableOpacity>
+              {isFuture && (
+                <TouchableOpacity
+                  style={styles.dangerMiniBtn}
+                  onPress={() => handleCancelSession(s)}
+                >
+                  <Text style={styles.dangerMiniText}>Cancelar</Text>
+                </TouchableOpacity>
+              )}
             </>
           )}
         </View>

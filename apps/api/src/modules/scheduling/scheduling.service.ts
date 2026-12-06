@@ -149,7 +149,8 @@ export class SchedulingService {
     ];
 
     const now = new Date();
-    const stepMinutes = sessionType === SessionType.WELCOME_15MIN ? 30 : 60;
+    const stepMinutes =
+      sessionType === SessionType.WELCOME_15MIN ? 30 : durationMinutes > 60 ? 30 : 60;
     const slotMap = new Map<string, { startsAt: string; endsAt: string; label: string }>();
 
     const sortedWindows = [...dayWindows].sort((a, b) => a.startTime.localeCompare(b.startTime));
@@ -191,9 +192,17 @@ export class SchedulingService {
     return { date: dateStr, durationMinutes, slots };
   }
 
+  private getBrtMinutesAndDay(date: Date): { dayOfWeek: number; minutesOfDay: number } {
+    const brt = new Date(date.getTime() - 3 * 60 * 60 * 1000);
+    return {
+      dayOfWeek: brt.getUTCDay(),
+      minutesOfDay: brt.getUTCHours() * 60 + brt.getUTCMinutes(),
+    };
+  }
+
   /**
    * Agendamento com transação Serializable para impedir condição de corrida (duplo agendamento).
-   * Suporta recorrência semanal (1..12 semanas) + sincronização automática Google Calendar/Meet.
+   * Suporta recorrência semanal (1..12 semanas) + validação da grade horária + sincronização Google Calendar/Meet.
    */
   async createSession(
     user: AuthenticatedUser,
@@ -206,9 +215,17 @@ export class SchedulingService {
 
     const psychologist = await this.prisma.psychologistProfile.findUnique({
       where: { id: input.psychologistId },
-      include: { user: { select: { id: true, name: true, isActive: true } } },
+      include: {
+        user: { select: { id: true, name: true, isActive: true, deletedAt: true } },
+        availabilitySlots: { where: { isActive: true } },
+      },
     });
-    if (!psychologist || !psychologist.user.isActive || psychologist.crpStatus !== CrpStatus.VERIFIED) {
+    if (
+      !psychologist ||
+      !psychologist.user.isActive ||
+      psychologist.user.deletedAt ||
+      psychologist.crpStatus !== CrpStatus.VERIFIED
+    ) {
       throw new NotFoundException('Psicólogo indisponível ou com CRP não verificado.');
     }
 
@@ -266,6 +283,40 @@ export class SchedulingService {
       const start = new Date(baseStart.getTime() + i * 7 * 24 * 60 * 60 * 1000);
       const end = new Date(start.getTime() + durationMinutes * 60 * 1000);
       occurrences.push({ startsAt: start, endsAt: end });
+    }
+
+    // Valida cada ocorrência contra a grade ativa de disponibilidade do psicólogo (horário de Brasília -03:00)
+    if (psychologist.availabilitySlots.length === 0) {
+      throw new BadRequestException(
+        'Este profissional ainda não possui horários ativos na grade semanal.',
+      );
+    }
+    for (const occ of occurrences) {
+      const startBrt = this.getBrtMinutesAndDay(occ.startsAt);
+      const endBrt = this.getBrtMinutesAndDay(occ.endsAt);
+      const endMinEffective =
+        endBrt.dayOfWeek !== startBrt.dayOfWeek && endBrt.minutesOfDay === 0
+          ? 24 * 60
+          : endBrt.dayOfWeek === startBrt.dayOfWeek
+            ? endBrt.minutesOfDay
+            : -1;
+
+      const fitsWindow =
+        endMinEffective > startBrt.minutesOfDay &&
+        psychologist.availabilitySlots.some((win) => {
+          if (win.dayOfWeek !== startBrt.dayOfWeek) return false;
+          const [sh, sm] = win.startTime.split(':').map(Number);
+          const [eh, em] = win.endTime.split(':').map(Number);
+          const winStart = sh * 60 + sm;
+          const winEnd = eh * 60 + em;
+          return startBrt.minutesOfDay >= winStart && endMinEffective <= winEnd;
+        });
+
+      if (!fitsWindow) {
+        throw new BadRequestException(
+          'O horário escolhido está fora da grade de atendimento disponível deste profissional.',
+        );
+      }
     }
 
     // Verifica FreeBusy externo do psicólogo antes da transação
@@ -542,12 +593,39 @@ export class SchedulingService {
       throw new ForbiddenException('Você não tem permissão para alterar esta sessão.');
     }
 
+    const isAlreadyCancelled =
+      session.status === SessionStatus.CANCELLED_BY_PATIENT ||
+      session.status === SessionStatus.CANCELLED_BY_PSYCHOLOGIST;
+
     if (isOwnerPatient) {
       if (input.status !== SessionStatus.CANCELLED_BY_PATIENT) {
         throw new ForbiddenException('Pacientes só podem cancelar suas próprias sessões.');
       }
       if (input.paymentTrackingStatus) {
         throw new ForbiddenException('Somente o psicólogo altera o status de pagamento.');
+      }
+      if (
+        session.status !== SessionStatus.SCHEDULED &&
+        session.status !== SessionStatus.CONFIRMED
+      ) {
+        throw new BadRequestException('Esta sessão não pode mais ser cancelada.');
+      }
+      if (session.startsAt <= new Date()) {
+        throw new BadRequestException(
+          'Não é possível cancelar uma sessão que já iniciou ou foi encerrada.',
+        );
+      }
+    } else if (isOwnerPsychologist) {
+      if (isAlreadyCancelled && input.status !== session.status) {
+        throw new BadRequestException('Esta sessão já foi cancelada e não pode ser reaberta.');
+      }
+      if (
+        session.status === SessionStatus.COMPLETED &&
+        input.status !== SessionStatus.COMPLETED
+      ) {
+        throw new BadRequestException(
+          'Sessões já concluídas não podem voltar para agendada ou cancelada.',
+        );
       }
     }
 
@@ -625,6 +703,40 @@ export class SchedulingService {
 
   async joinWaitlist(user: AuthenticatedUser, input: JoinWaitlistInput) {
     if (!user.patientProfileId) throw new ForbiddenException('Somente pacientes.');
+
+    const psychologist = await this.prisma.psychologistProfile.findUnique({
+      where: { id: input.psychologistId },
+      select: { id: true, crpStatus: true, user: { select: { isActive: true, deletedAt: true } } },
+    });
+    if (
+      !psychologist ||
+      !psychologist.user.isActive ||
+      psychologist.user.deletedAt ||
+      psychologist.crpStatus !== CrpStatus.VERIFIED
+    ) {
+      throw new NotFoundException('Psicólogo não encontrado ou indisponível para lista de espera.');
+    }
+
+    const existing = await this.prisma.waitlistEntry.findFirst({
+      where: {
+        psychologistId: input.psychologistId,
+        patientId: user.patientProfileId,
+        isActive: true,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (existing) {
+      return this.prisma.waitlistEntry.update({
+        where: { id: existing.id },
+        data: {
+          preferredDays: input.preferredDays,
+          preferredPeriod: input.preferredPeriod,
+          noteEnc: this.encryption.encryptNullable(input.note),
+        },
+      });
+    }
+
     return this.prisma.waitlistEntry.create({
       data: {
         psychologistId: input.psychologistId,

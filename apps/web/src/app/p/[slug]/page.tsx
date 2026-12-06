@@ -676,6 +676,7 @@ export default function PsychologistPublicProfilePage() {
                       psychologistId={psi.id}
                       activeWeekdays={activeWeekdays}
                       sessionType={sessionType}
+                      durationMinutes={psi.sessionDurationMinutes}
                       selectedSlotIso={selectedSlot}
                       onSelectSlot={setSelectedSlot}
                     />

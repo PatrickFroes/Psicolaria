@@ -2551,8 +2551,28 @@ export function PsychologistPatientsHub({
                         {s.modality === 'IN_PERSON' ? 'Presencial' : 'Online'}
                       </p>
                       <p className="text-[#6b7b75]">
-                        {formatBRL(s.priceCents)} • Status: <strong>{s.status}</strong> •{' '}
-                        Pagamento: <strong>{s.paymentTrackingStatus}</strong>
+                        {formatBRL(s.priceCents)} •{' '}
+                        <strong>
+                          {s.status === 'SCHEDULED'
+                            ? 'Agendada'
+                            : s.status === 'CONFIRMED'
+                              ? 'Confirmada'
+                              : s.status === 'COMPLETED'
+                                ? 'Concluída'
+                                : s.status === 'NO_SHOW'
+                                  ? 'Falta'
+                                  : s.status.startsWith('CANCELLED')
+                                    ? 'Cancelada'
+                                    : s.status}
+                        </strong>{' '}
+                        • Pagamento:{' '}
+                        <strong>
+                          {s.paymentTrackingStatus === 'PAID_EXTERNALLY'
+                            ? 'Pago'
+                            : s.paymentTrackingStatus === 'NOT_APPLICABLE'
+                              ? 'Gratuito'
+                              : 'Pendente'}
+                        </strong>
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-1.5">

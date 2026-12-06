@@ -202,7 +202,13 @@ export class AuthController {
   }
 
   @Delete('account')
-  async deleteAccount(@CurrentUser() user: AuthenticatedUser, @Req() req: Request) {
-    return this.authService.deleteAccountLgpd(user.sub, req.ip);
+  async deleteAccount(
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.authService.deleteAccountLgpd(user.sub, req.ip);
+    res.clearCookie(REFRESH_COOKIE_NAME, this.getRefreshCookieOptions());
+    return result;
   }
 }

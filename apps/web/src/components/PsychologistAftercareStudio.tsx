@@ -725,7 +725,7 @@ export function PsychologistAftercareStudio({
               </h2>
               <span className="inline-flex items-center gap-1 rounded-full bg-[#e8eeea] px-2 py-0.5 text-[10px] font-bold text-[#2d4a3e]">
                 <Lock className="h-2.5 w-2.5" />
-                Isolados
+                Privados
               </span>
             </div>
             <p className="mt-1 text-[11px] text-[#6b7b75]">
@@ -1953,7 +1953,7 @@ export function PsychologistAftercareStudio({
                   </h2>
                   <p className="text-xs text-[#6b7b75]">
                     Opcional e totalmente autoral: edite aqui as perguntas padrão enviadas aos seus
-                    novos pacientes. As respostas de cada pessoa permanecem isoladas e criptografadas.
+                    novos pacientes. As respostas de cada pessoa permanecem privadas e protegidas.
                   </p>
                 </div>
 

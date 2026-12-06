@@ -34,6 +34,11 @@ function resolveApiOrigin(): string {
 export const MOBILE_API_ORIGIN = resolveApiOrigin();
 export const MOBILE_API_URL = `${MOBILE_API_ORIGIN}/api/v1`;
 export const MOBILE_WS_URL = MOBILE_API_ORIGIN;
+export const MOBILE_WEB_ORIGIN =
+  process.env.EXPO_PUBLIC_WEB_URL?.trim().replace(/\/+$/, '') ||
+  (MOBILE_API_ORIGIN.includes(':3333')
+    ? MOBILE_API_ORIGIN.replace(':3333', ':3000')
+    : 'https://psicolaria.vercel.app');
 
 /**
  * Reescreve URLs locais (localhost / 127.0.0.1) de avatares ou vídeos para o IP acessível pelo Android.

@@ -532,7 +532,7 @@ export class AuthService {
         });
       }
 
-      return tx.user.update({
+      const updatedUser = await tx.user.update({
         where: { id: user.id },
         data: {
           role: input.role,
@@ -548,6 +548,45 @@ export class AuthService {
           patientProfile: { select: { id: true } },
         },
       });
+
+      if (input.role === 'PATIENT' && input.inviteCode && updatedUser.patientProfile) {
+        const invitedPsi = await tx.psychologistProfile.findUnique({
+          where: { inviteCode: input.inviteCode.trim().toUpperCase() },
+          include: { user: { select: { isActive: true, deletedAt: true } } },
+        });
+        if (invitedPsi && invitedPsi.user.isActive && !invitedPsi.user.deletedAt) {
+          await tx.careRelationship.upsert({
+            where: {
+              psychologistId_patientId: {
+                psychologistId: invitedPsi.id,
+                patientId: updatedUser.patientProfile.id,
+              },
+            },
+            create: {
+              psychologistId: invitedPsi.id,
+              patientId: updatedUser.patientProfile.id,
+              origin: RelationshipOrigin.DIRECT_INVITE,
+            },
+            update: { status: 'ACTIVE' },
+          });
+          await tx.conversation.upsert({
+            where: {
+              psychologistId_patientId: {
+                psychologistId: invitedPsi.id,
+                patientId: updatedUser.patientProfile.id,
+              },
+            },
+            create: {
+              psychologistId: invitedPsi.id,
+              patientId: updatedUser.patientProfile.id,
+              category: 'ACTIVE_PATIENT',
+            },
+            update: { category: 'ACTIVE_PATIENT' },
+          });
+        }
+      }
+
+      return updatedUser;
     });
 
     await this.audit.log({

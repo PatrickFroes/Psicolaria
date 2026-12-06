@@ -118,6 +118,15 @@ interface PendingIntakeItem {
   mainReason: string | null;
 }
 
+const PATIENT_SESSION_STATUS_LABELS: Record<string, string> = {
+  SCHEDULED: 'Agendada',
+  CONFIRMED: 'Confirmada',
+  COMPLETED: 'Concluída',
+  CANCELLED_BY_PATIENT: 'Cancelada por você',
+  CANCELLED_BY_PSYCHOLOGIST: 'Cancelada pelo psicólogo',
+  NO_SHOW: 'Não compareceu',
+};
+
 export function PatientDashboard({
   user,
   onRefreshUser,
@@ -141,6 +150,8 @@ export function PatientDashboard({
   const [checkInMood, setCheckInMood] = useState(3);
   const [checkInTopics, setCheckInTopics] = useState('');
   const [checkInHighlight, setCheckInHighlight] = useState('');
+  const [cancelConfirmSession, setCancelConfirmSession] = useState<SessionItem | null>(null);
+  const [cancellingSession, setCancellingSession] = useState(false);
 
   const [breathingPhase, setBreathingPhase] = useState<'IDLE' | 'INHALE' | 'HOLD' | 'EXHALE'>('IDLE');
 
@@ -234,7 +245,7 @@ export function PatientDashboard({
       setNotice(
         err instanceof ApiError
           ? err.message
-          : 'Configure GOOGLE_CLIENT_ID no .env para sincronizar com o Google Agenda.',
+          : 'A sincronização com o Google Agenda ainda não foi ativada neste ambiente.',
       );
     }
   }
@@ -259,38 +270,57 @@ export function PatientDashboard({
   async function handleSavePreSessionCheckIn(e: React.FormEvent) {
     e.preventDefault();
     if (!checkInSession) return;
-    await apiFetch('/aftercare/pre-session-checkin', {
-      method: 'POST',
-      body: JSON.stringify({
-        sessionId: checkInSession.id,
-        moodScore: checkInMood,
-        topTopics: checkInTopics.trim(),
-        highlightOfWeek: checkInHighlight.trim() || undefined,
-      }),
-    });
-    setCheckInSession(null);
-    setCheckInTopics('');
-    setCheckInHighlight('');
-    setNotice('Pauta pré-sessão enviada com segurança!');
-    loadAll();
+    try {
+      await apiFetch('/aftercare/pre-session-checkin', {
+        method: 'POST',
+        body: JSON.stringify({
+          sessionId: checkInSession.id,
+          moodScore: checkInMood,
+          topTopics: checkInTopics.trim(),
+          highlightOfWeek: checkInHighlight.trim() || undefined,
+        }),
+      });
+      setCheckInSession(null);
+      setCheckInTopics('');
+      setCheckInHighlight('');
+      setNotice('Pauta pré-sessão enviada com segurança!');
+      loadAll();
+    } catch (err) {
+      setNotice(
+        err instanceof ApiError ? err.message : 'Não foi possível enviar a pauta pré-sessão.',
+      );
+    }
   }
 
   async function handleAcceptContract(id: string) {
-    await apiFetch(`/clinical/contracts/${id}/accept`, {
-      method: 'POST',
-      body: JSON.stringify({ accepted: true }),
-    });
-    setNotice('Contrato terapêutico aceito e auditado!');
-    loadAll();
+    try {
+      await apiFetch(`/clinical/contracts/${id}/accept`, {
+        method: 'POST',
+        body: JSON.stringify({ accepted: true }),
+      });
+      setNotice('Contrato terapêutico aceito e auditado!');
+      loadAll();
+    } catch (err) {
+      setNotice(err instanceof ApiError ? err.message : 'Não foi possível aceitar o contrato.');
+    }
   }
 
   async function handleCancelSession(id: string) {
-    await apiFetch(`/scheduling/sessions/${id}/status`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status: 'CANCELLED_BY_PATIENT' }),
-    });
-    setNotice('Sessão cancelada e atualizada na agenda.');
-    loadAll();
+    setCancellingSession(true);
+    try {
+      await apiFetch(`/scheduling/sessions/${id}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: 'CANCELLED_BY_PATIENT' }),
+      });
+      setCancelConfirmSession(null);
+      setNotice('Sessão cancelada e atualizada na agenda.');
+      await loadAll();
+    } catch (err) {
+      setCancelConfirmSession(null);
+      setNotice(err instanceof ApiError ? err.message : 'Não foi possível cancelar esta sessão.');
+    } finally {
+      setCancellingSession(false);
+    }
   }
 
   function handleReviewDashBooking(e: React.FormEvent) {
@@ -378,7 +408,12 @@ export function PatientDashboard({
   const pendingTasks = tasks.filter((t) => t.status !== 'COMPLETED').length;
   const completedTasks = tasks.filter((t) => t.status === 'COMPLETED').length;
   const progressPct = tasks.length > 0 ? Math.round((completedTasks / tasks.length) * 100) : 0;
-  const upcomingCount = sessions.filter((s) => s.status === 'SCHEDULED' || s.status === 'CONFIRMED').length;
+  const nowMs = Date.now();
+  const upcomingCount = sessions.filter((s) => {
+    if (s.status !== 'SCHEDULED' && s.status !== 'CONFIRMED') return false;
+    const endMs = new Date(s.startsAt).getTime() + (s.durationMinutes || 50) * 60 * 1000;
+    return endMs >= nowMs;
+  }).length;
 
   const titles: Record<typeof tab, { title: string; subtitle: string }> = {
     aftercare: {
@@ -429,7 +464,7 @@ export function PatientDashboard({
             <CheckCircle2 className="h-4 w-4 text-[#3a7d5a]" />
             Google Agenda conectado
           </span>
-        ) : (
+        ) : user.googleOAuthConfigured ? (
           <button
             type="button"
             onClick={handleConnectGoogleCalendar}
@@ -438,7 +473,7 @@ export function PatientDashboard({
             <Calendar className="h-3.5 w-3.5" />
             Conectar Google Agenda
           </button>
-        )
+        ) : undefined
       }
     >
       <div className="space-y-6">
@@ -622,7 +657,7 @@ export function PatientDashboard({
                               })}{' '}
                               • {s.durationMinutes} min •{' '}
                               {s.modality === 'IN_PERSON' ? 'Presencial' : 'Online'} •{' '}
-                              <strong>{s.status}</strong>
+                              <strong>{PATIENT_SESSION_STATUS_LABELS[s.status] || s.status}</strong>
                             </p>
                             {s.preSessionCheckIn && (
                               <p className="mt-2 rounded-[8px] bg-[#e8eeea] px-2.5 py-1.5 text-xs text-[#1e332a]">
@@ -659,18 +694,25 @@ export function PatientDashboard({
                                 <>
                                   <button
                                     type="button"
-                                    onClick={() => setCheckInSession(s)}
+                                    onClick={() => {
+                                      setCheckInSession(s);
+                                      setCheckInMood(s.preSessionCheckIn?.moodScore || 3);
+                                      setCheckInTopics(s.preSessionCheckIn?.topTopics || '');
+                                      setCheckInHighlight(s.preSessionCheckIn?.highlightOfWeek || '');
+                                    }}
                                     className="psi-btn-secondary px-2.5 py-1.5 text-xs text-[#2d4a3e]"
                                   >
                                     Pauta
                                   </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleCancelSession(s.id)}
-                                    className="rounded-[8px] border border-[#c0392b]/25 px-2.5 py-1.5 text-xs font-semibold text-[#c0392b]"
-                                  >
-                                    Cancelar
-                                  </button>
+                                  {new Date(s.startsAt).getTime() > Date.now() && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setCancelConfirmSession(s)}
+                                      className="rounded-[8px] border border-[#c0392b]/25 px-2.5 py-1.5 text-xs font-semibold text-[#c0392b] hover:bg-[#fdecea]"
+                                    >
+                                      Cancelar
+                                    </button>
+                                  )}
                                 </>
                               )}
                             </div>
@@ -746,6 +788,12 @@ export function PatientDashboard({
                 <h2 className="font-editorial text-xl font-bold text-[#1a2420]">
                   Contratos Terapêuticos
                 </h2>
+                {contracts.length === 0 && (
+                  <p className="rounded-[10px] border border-dashed border-[#d8d4ce] bg-[#faf8f5] p-4 text-xs text-[#6b7b75]">
+                    Nenhum contrato terapêutico enviado ainda. Quando seu psicólogo disponibilizar
+                    o acordo de atendimento, ele aparecerá aqui para aceite digital.
+                  </p>
+                )}
                 {contracts.map((c) => (
                   <div key={c.id} className="rounded-[10px] border border-[#e4e0da] bg-[#faf8f5] p-4">
                     <p className="text-sm font-bold text-[#1a2420]">{c.title}</p>
@@ -774,6 +822,12 @@ export function PatientDashboard({
                 <h2 className="font-editorial text-xl font-bold text-[#1a2420]">
                   Recibos &amp; Declarações (Reembolso / IR)
                 </h2>
+                {receipts.length === 0 && (
+                  <p className="rounded-[10px] border border-dashed border-[#d8d4ce] bg-[#faf8f5] p-4 text-xs text-[#6b7b75]">
+                    Nenhum recibo emitido ainda. Assim que seu psicólogo emitir um recibo de
+                    atendimento, o PDF ficará disponível aqui para download.
+                  </p>
+                )}
                 {receipts.map((r) => (
                   <div
                     key={r.id}
@@ -1163,6 +1217,7 @@ export function PatientDashboard({
                       new Set(chosenPsi.availabilitySlots.map((s) => s.dayOfWeek)),
                     )}
                     sessionType={bookType}
+                    durationMinutes={chosenPsi.sessionDurationMinutes}
                     selectedSlotIso={bookSlotIso}
                     onSelectSlot={setBookSlotIso}
                   />
@@ -1179,6 +1234,54 @@ export function PatientDashboard({
             </form>
           );
         })()}
+      </NativeModal>
+      {/* MODAL: Confirmação de Cancelamento de Sessão */}
+      <NativeModal
+        open={Boolean(cancelConfirmSession)}
+        onClose={() => !cancellingSession && setCancelConfirmSession(null)}
+        title="Confirmar cancelamento da sessão"
+      >
+        {cancelConfirmSession && (
+          <div className="space-y-4 text-sm text-[#6b7b75]">
+            <p>
+              Deseja realmente cancelar sua sessão com{' '}
+              <strong className="text-[#1a2420]">{cancelConfirmSession.psychologist.name}</strong>{' '}
+              marcada para{' '}
+              <strong className="text-[#1a2420]">
+                {new Date(cancelConfirmSession.startsAt).toLocaleString('pt-BR', {
+                  weekday: 'short',
+                  day: '2-digit',
+                  month: '2-digit',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+              </strong>
+              ?
+            </p>
+            <p className="rounded-[10px] border border-[#e4e0da] bg-[#faf8f5] p-3 text-xs">
+              O horário voltará a ficar disponível na agenda do profissional. Lembre-se da política
+              de aviso prévio combinada com seu psicólogo.
+            </p>
+            <div className="flex flex-wrap justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={cancellingSession}
+                onClick={() => setCancelConfirmSession(null)}
+                className="psi-btn-secondary px-4 py-2 text-xs"
+              >
+                Manter sessão
+              </button>
+              <button
+                type="button"
+                disabled={cancellingSession}
+                onClick={() => handleCancelSession(cancelConfirmSession.id)}
+                className="rounded-[10px] bg-[#c0392b] px-4 py-2 text-xs font-bold text-white hover:bg-[#a93226] disabled:opacity-50"
+              >
+                {cancellingSession ? 'Cancelando...' : 'Sim, cancelar sessão'}
+              </button>
+            </div>
+          </div>
+        )}
       </NativeModal>
     </AppShell>
   );

@@ -87,8 +87,12 @@ export function MobileBookingModal({
     let cancelled = false;
     setLoadingSlots(true);
     setSelectedSlot(null);
+    const durQuery =
+      sessionType === 'REGULAR' && psychologist.sessionDurationMinutes
+        ? `&durationMinutes=${psychologist.sessionDurationMinutes}`
+        : '';
     mobileFetch<{ slots: AvailableSlot[] }>(
-      `/scheduling/psychologists/${psychologist.id}/available-slots?date=${selectedDateKey}&sessionType=${sessionType}`,
+      `/scheduling/psychologists/${psychologist.id}/available-slots?date=${selectedDateKey}&sessionType=${sessionType}${durQuery}`,
     )
       .then((res) => {
         if (!cancelled) setSlots(res.slots || []);

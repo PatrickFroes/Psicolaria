@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { toLocalDateKey } from './BookingCalendar';
 
@@ -54,6 +54,14 @@ export function SessionsCalendar({
 
   const [viewYear, setViewYear] = useState(initialDate.getFullYear());
   const [viewMonth, setViewMonth] = useState(initialDate.getMonth());
+
+  // Mantém o mês visível sincronizado quando selectedDateKey muda programaticamente
+  useEffect(() => {
+    const parsed = new Date(`${selectedDateKey}T12:00:00`);
+    if (Number.isNaN(parsed.getTime())) return;
+    setViewYear(parsed.getFullYear());
+    setViewMonth(parsed.getMonth());
+  }, [selectedDateKey]);
 
   const sessionsByDay = useMemo(() => {
     const map = new Map<string, CalendarSessionItem[]>();

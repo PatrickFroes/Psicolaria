@@ -30,6 +30,19 @@ interface AuditLogItem {
   createdAt: string;
 }
 
+const MOBILE_CRP_STATUS_LABELS: Record<string, string> = {
+  NOT_SUBMITTED: 'Não enviado',
+  PENDING: 'Em análise',
+  VERIFIED: 'Verificado',
+  REJECTED: 'Rejeitado',
+};
+
+const MOBILE_ROLE_LABELS: Record<string, string> = {
+  PATIENT: 'Paciente',
+  PSYCHOLOGIST: 'Psicólogo',
+  ADMIN: 'Admin',
+};
+
 export function AdminScreen({ mode }: { mode: 'crp' | 'audit' }) {
   const [queue, setQueue] = useState<CrpQueueItem[]>([]);
   const [logs, setLogs] = useState<AuditLogItem[]>([]);
@@ -65,7 +78,10 @@ export function AdminScreen({ mode }: { mode: 'crp' | 'audit' }) {
               : 'Documento inconsistente.',
         }),
       });
-      Alert.alert('CRP atualizado', `Status alterado para ${status} e registrado na auditoria.`);
+      Alert.alert(
+        'CRP atualizado',
+        `Status alterado para ${MOBILE_CRP_STATUS_LABELS[status] || status} e registrado na auditoria.`,
+      );
       await loadData();
     } catch (err) {
       Alert.alert('Erro', err instanceof Error ? err.message : 'Falha ao atualizar CRP.');
@@ -103,7 +119,7 @@ export function AdminScreen({ mode }: { mode: 'crp' | 'audit' }) {
                           : null,
                     ]}
                   >
-                    {item.crpStatus}
+                    {MOBILE_CRP_STATUS_LABELS[item.crpStatus] || item.crpStatus}
                   </Text>
                 </View>
                 <Text style={styles.smallText}>
@@ -145,7 +161,9 @@ export function AdminScreen({ mode }: { mode: 'crp' | 'audit' }) {
               <View key={l.id} style={[styles.card, CARD_SHADOW]}>
                 <View style={styles.rowBetween}>
                   <Text style={styles.actionCode}>{l.action}</Text>
-                  <Text style={styles.pill}>{l.actorRole || 'ANON'}</Text>
+                  <Text style={styles.pill}>
+                    {l.actorRole ? MOBILE_ROLE_LABELS[l.actorRole] || l.actorRole : 'Visitante'}
+                  </Text>
                 </View>
                 <Text style={styles.smallText}>
                   {l.resourceType} • {formatDateTime(l.createdAt)}

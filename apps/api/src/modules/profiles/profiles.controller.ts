@@ -270,6 +270,8 @@ export class ProfilesController {
   @Roles(UserRole.ADMIN)
   @Get('admin/audit-logs')
   getAuditLogs(@Query('limit') limit?: string) {
-    return this.profilesService.getRecentAuditLogs(limit ? Number(limit) : 50);
+    const parsed = limit ? Number(limit) : 50;
+    const safeLimit = Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : 50;
+    return this.profilesService.getRecentAuditLogs(safeLimit);
   }
 }
